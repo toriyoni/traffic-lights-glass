@@ -6,7 +6,7 @@
 [![Release](https://img.shields.io/github/v/release/toriyoni/traffic-lights-glass)](https://github.com/toriyoni/traffic-lights-glass/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-[下载最新版 / Download](https://github.com/toriyoni/traffic-lights-glass/releases/latest) · [发行说明](docs/releases/1.0.0.md) · [隐私说明](PRIVACY.md) · [构建与发行](BUILD-LIQUID-GLASS.md)
+[下载最新版 / Download](https://github.com/toriyoni/traffic-lights-glass/releases/latest) · [发行说明](docs/releases/1.0.1.md) · [隐私说明](PRIVACY.md) · [构建与发行](BUILD-LIQUID-GLASS.md)
 
 ## 指到哪里，哪里回应
 
@@ -24,9 +24,11 @@
 
 柔和的光照同时落在按钮和胶囊上。靠近边缘时，局部反光随之亮起；轻轻移动，按钮和胶囊也有细微的随动。
 
-![指针在灯内和胶囊边缘移动，柔光跟随，局部边缘反光增强](docs/showcase/v1.0.0/light.gif)
+![1.0.1 实录，指针在灯内和胶囊边缘移动，柔光跟随，局部边缘反光增强](docs/showcase/v1.0.1/light.gif)
 
-1.0.1 开始支持 **HDR 指针高光**，可在 macOS 26 及以上的「设置 → 液态玻璃」中切换。光心和玻璃边缘能比普通白色更亮，实际效果随显示器和系统可用亮度变化。上方的 v1.0.0 GIF 只展示柔光和移动轨迹。可在支持 HDR 的屏幕上查看 [光照范围对照图（10 位 HEIC）](docs/hdr-pointer/radius.heic?raw=true) 和 [实测说明](docs/hdr-pointer/README.md)。
+1.0.1 加入了 **HDR 指针高光**。在浅色窗口上，光斑从指针下方柔和地铺开，靠近玻璃边缘时，那一小段反光会更亮。可在 macOS 26 及以上的「设置 → 液态玻璃」中切换。
+
+GIF 展示移动轨迹，无法保留 HDR 峰值亮度。可以[对比两个版本的外观](docs/showcase/v1.0.1/comparison.png)，或[下载 10 位 HDR 原图](docs/showcase/v1.0.1/comparison.heic?raw=true) 在支持 HDR 的屏幕上查看。
 
 ## 浅色或深色，都自然融入
 
@@ -38,7 +40,7 @@
 
 ![浅色和深色的窗口布局菜单，箭头对齐放大的绿灯](docs/showcase/v1.0.0/window-menu.png)
 
-<sub>以上素材来自 v1.0.0 原生组件在 macOS 27.2.1 上的本机录制，使用预设指针轨迹；GIF 以 50 帧/秒、1× 原速播放。演示按钮尺寸为 36 pt，可在设置中调整。菜单可用项依目标应用而定。[素材与录制说明](docs/showcase/README.md)</sub>
+<sub>指针光照动图来自 v1.0.1，其余动图和菜单、外观截图来自 v1.0.0。使用预设指针轨迹在 macOS 27.2.1 上录制原生组件。GIF 按 50 帧/秒原速播放，演示按钮为 36 pt。菜单可用项依目标应用而定。[素材与录制说明](docs/showcase/README.md)</sub>
 
 ## 更多功能
 
@@ -63,7 +65,7 @@
 2. 启动应用，在“系统设置 → 隐私与安全性 → 辅助功能”中授予权限。
 3. 从菜单栏进入设置。隐藏菜单栏图标后，重新打开应用即可进入设置。
 
-首发采用 ad-hoc 签名，**尚未进行 Apple 公证**。首次下载打开可能被系统拦截；确认来源后请按 [Apple 官方说明](https://support.apple.com/102445) 操作，不需要关闭 SIP 或全局 Gatekeeper。每个 Release 提供 `SHA256SUMS.txt`，应用内更新还会验证独立的 Ed25519 签名。
+当前版本采用 ad-hoc 签名，**尚未进行 Apple 公证**。首次下载打开可能被系统拦截。确认来源后请按 [Apple 官方说明](https://support.apple.com/102445) 操作，不需要关闭 SIP 或全局 Gatekeeper。每个 Release 提供 `SHA256SUMS.txt`，应用内更新还会验证独立的 Ed25519 签名。
 
 ## 软件更新
 
@@ -96,13 +98,13 @@ open "build/Traffic Lights Glass.app"
 
 Traffic Lights Glass enlarges macOS window controls inside a native Liquid Glass capsule. It provides independent button magnification, subtle pointer attraction, pointer lighting, an anchored window-layout menu, per-app overrides, and a switch to follow the system glass appearance.
 
-The previews above show the native v1.0.0 components in light and dark appearances: continuous hover transitions, gentle expansion and return, and light that follows the pointer. Recorded on macOS 27.2.1 with scripted pointer paths and 36 pt controls; GIFs play at their original speed at 50 fps.
+The pointer lighting demo shows v1.0.1. The other demos show v1.0.0. The GIFs were recorded on macOS 27.2.1 with scripted pointer paths and 36 pt controls and play at their original speed at 50 fps.
 
-Starting in 1.0.1, **Settings → Liquid Glass → HDR Pointer Highlights** adds brighter reflections on supported displays running macOS 26 or later. The intensity depends on available display headroom. The v1.0.0 GIFs show the standard glow.
+Starting in 1.0.1, **Settings → Liquid Glass → HDR Pointer Highlights** adds brighter reflections on supported displays running macOS 26 or later. The intensity depends on available display headroom. [Download the 10-bit HEIC comparison](docs/showcase/v1.0.1/comparison.heic?raw=true) to see the highlights in HDR.
 
 Download **arm64** for Apple Silicon or **x86_64** for Intel from [Releases](https://github.com/toriyoni/traffic-lights-glass/releases/latest). Move the app into Applications and grant Accessibility access. macOS 13+ is required; native Liquid Glass requires macOS 26+.
 
-The first release is ad-hoc signed and **not Apple-notarized**. Refer to [Apple's official first-launch guidance](https://support.apple.com/102445) if needed. Updates use this repository's GitHub Release assets and require independently signed feeds and archives. Automatic checks are enabled by default; automatic downloads are optional.
+The current release is ad-hoc signed and **not Apple-notarized**. Refer to [Apple's official first-launch guidance](https://support.apple.com/102445) if needed. Updates use this repository's GitHub Release assets and require independently signed feeds and archives. Automatic checks are enabled by default and automatic downloads are optional.
 
 The app performs window and pointer processing locally. It contains no analytics or advertising. See [Privacy](PRIVACY.md) for the ordinary network metadata involved in update requests.
 
