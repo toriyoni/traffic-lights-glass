@@ -182,6 +182,14 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if #available(macOS 26.0, *) {
+                    Toggle(localized(.hdrPointerHighlights), isOn: $preferences.hdrPointerHighlights)
+                        .toggleStyle(.switch)
+                    Text(localized(.hdrPointerHighlightsHelp))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             VStack(alignment: .leading, spacing: 8) {

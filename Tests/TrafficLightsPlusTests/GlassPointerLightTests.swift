@@ -69,6 +69,96 @@ import Testing
     #expect(view.hitTest(CGPoint(x: 20, y: 20)) == nil)
 }
 
+@Test func lightCapsuleRetainsLocalContrastOnPureWhiteSDR() throws {
+    let context = try #require(CGContext(data: nil, width: 120, height: 60, bitsPerComponent: 8, bytesPerRow: 480,
+        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    let path = CGPath(roundedRect: CGRect(x: 5, y: 10, width: 110, height: 40), cornerWidth: 20, cornerHeight: 20, transform: nil)
+    let glass = GlassLightGeometry(path: path)
+    let light = GlassLightSample(position: CGPoint(x: 60, y: 30), intensity: 1)
+    let bytes = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+    func red(_ x: Int) -> Int { Int(bytes[(30 * 120 + x) * 4]) }
+    context.setFillColor(CGColor(gray: 1, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: 120, height: 60))
+    glass.draw(sample: light, dark: false, in: context)
+    #expect(red(60) > 250)
+    #expect(red(60) - red(76) >= 6)
+    #expect(red(100) == 255 && red(2) == 255)
+}
+
+@MainActor
+@Test func hdrHighlightContainsExtendedPixelsAndARealFalloff() throws {
+    guard #available(macOS 26.0, *) else { return }
+    let image = try #require(GlassHDRHighlights.texture)
+    // Metadata alone will not catch a gradient clipped to ordinary white.
+    #expect(image.contentHeadroom > 1 && image.contentHeadroom <= 2)
+    #expect(image.calculatedContentHeadroom > 1.5)
+    let flags = CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        | CGImageAlphaInfo.premultipliedLast.rawValue
+    let space = try #require(CGColorSpace(name: CGColorSpace.extendedLinearSRGB))
+    let context = try #require(CGContext(data: nil, width: 80, height: 80, bitsPerComponent: 32,
+                                          bytesPerRow: 0, space: space, bitmapInfo: flags))
+    context.draw(image, in: CGRect(x: 0, y: 0, width: 80, height: 80))
+    let pixels = try #require(context.data).assumingMemoryBound(to: Float.self)
+    let center = 40 * (context.bytesPerRow / MemoryLayout<Float>.size) + 40 * 4
+    #expect(pixels[center] > 1.5)
+    #expect(pixels[center + 20 * 4] < pixels[center] * 0.5)
+    #expect(pixels[3] == 0)
+}
+
+@MainActor
+@Test func hdrHighlightTracksThePointerAndClearsOnExitOrOptOut() throws {
+    guard #available(macOS 26.0, *) else { return }
+    let panel = GlassGroupPanel()
+    panel.ignoresMouseEvents = true
+    defer { panel.orderOut(nil) }
+    let frame = CGRect(x: 300, y: 300, width: 36, height: 36)
+    let capsule = frame.insetBy(dx: -8, dy: -8)
+    let pointer = CGPoint(x: frame.midX + 6, y: frame.midY + 7)
+    let light = GlassLightSample(position: pointer, intensity: 1)
+    func show(_ sample: GlassLightSample?) {
+        panel.present(buttonFrames: [.close: frame], nativeButtonFrames: [], capsuleFrame: capsule,
+                      progress: 1, light: sample)
+    }
+    func illuminators(_ view: NSView) -> [GlassPointerLightView] {
+        if let light = view as? GlassPointerLightView { return [light] }
+        return view.subviews.flatMap { illuminators($0) }
+    }
+    func extendedLayers(_ layer: CALayer) -> [CALayer] {
+        if layer.preferredDynamicRange == .high && layer.contentsHeadroom > 1 { return [layer] }
+        return (layer.sublayers ?? []).flatMap { extendedLayers($0) }
+    }
+    show(light)
+    let content = try #require(panel.contentView)
+    let lights = illuminators(content)
+    func activeLights() -> [GlassPointerLightView] {
+        lights.filter { view in view.layer.map { !extendedLayers($0).isEmpty } ?? false }
+    }
+    let potential = panel.screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1
+    if potential > 1 && !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
+        #expect(activeLights().count == 2)
+        for view in activeLights() {
+            let parent = try #require(view.layer)
+            for layer in extendedLayers(parent) where layer.opacity > 0 {
+                let center = view.convert(layer.convert(CGPoint(x: layer.bounds.midX, y: layer.bounds.midY), to: parent), to: nil)
+                let source = panel.convertPoint(toScreen: center)
+                #expect(hypot(source.x - pointer.x, source.y - pointer.y) < 0.01)
+            }
+        }
+    } else {
+        #expect(activeLights().isEmpty)
+    }
+    panel.hdrHighlightsEnabled = false
+    show(light)
+    #expect(activeLights().isEmpty)
+    panel.hdrHighlightsEnabled = true
+    show(light)
+    show(nil)
+    #expect(activeLights().isEmpty)
+    show(light)
+    panel.orderOut(nil)
+    #expect(activeLights().isEmpty)
+}
+
 @MainActor
 @Test func repeatedRevealsPrimeAnInvisibleFrameAtTheNativeLights() throws {
     let panel = GlassGroupPanel()

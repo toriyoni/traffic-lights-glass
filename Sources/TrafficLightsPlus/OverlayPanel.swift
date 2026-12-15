@@ -53,22 +53,26 @@ final class OverlayButtonView: NSView {
     private var trackingAreaRef: NSTrackingArea?
     private var glassSurface: NSView?
     private var pointerLight: GlassLightSample?
+    private var hdrHighlightsEnabled = true
     private var fallbackLightGeometry: GlassLightGeometry?
 
-    func updatePointerLight(_ sample: GlassLightSample?) {
+    func updatePointerLight(_ sample: GlassLightSample?, hdrEnabled: Bool = true) {
         guard sample != nil || pointerLight != nil else { return }
         pointerLight = sample
+        hdrHighlightsEnabled = hdrEnabled
         #if compiler(>=6.2)
-        if #available(macOS 26.0, *), let glass = glassSurface as? NSGlassEffectView { glass.contentView?.needsDisplay = true }
+        if #available(macOS 26.0, *), let glass = glassSurface as? NSGlassEffectView,
+           let content = glass.contentView as? GlassControlContentView {
+            content.updateLight(localLight(in: content.light), hdrEnabled: hdrEnabled && isControlEnabled)
+        }
         #endif
         if glassSurface == nil { needsDisplay = true }
     }
 
-    private func drawPointerLight(in view: NSView, geometry: GlassLightGeometry) {
-        guard let sample = pointerLight, let window = view.window, let context = NSGraphicsContext.current?.cgContext else { return }
+    private func localLight(in view: NSView) -> GlassLightSample? {
+        guard let sample = pointerLight, let window = view.window else { return nil }
         let point = view.convert(window.convertPoint(fromScreen: sample.position), from: nil)
-        let local = GlassLightSample(position: point, intensity: sample.intensity * (isControlEnabled ? 1 : 0.35))
-        geometry.draw(sample: local, dark: view.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua, in: context)
+        return GlassLightSample(position: point, intensity: sample.intensity * (isControlEnabled ? 1 : 0.35))
     }
 
     init(action: WindowAction) {
@@ -184,20 +188,14 @@ final class OverlayButtonView: NSView {
                     glass.style = .clear
                     glass.setAccessibilityElement(false)
                     glass.setAccessibilityChildren([])
-                    let symbol = GlassControlSymbolView(frame: .zero)
-                    symbol.wantsLayer = true
-                    symbol.setAccessibilityElement(false)
-                    symbol.drawLight = { [weak self, weak symbol] geometry in
-                        guard let self, let symbol else { return }
-                        self.drawPointerLight(in: symbol, geometry: geometry)
-                    }
-                    symbol.drawSymbol = { [weak self] bounds in
+                    let content = GlassControlContentView(frame: .zero)
+                    content.symbol.drawSymbol = { [weak self] bounds in
                         guard let self, self.shouldDrawGlassSymbol else { return }
                         // The material is inset by 1 pt. Keep the glyph's size
                         // and center identical to the existing click target.
                         self.drawSymbol(in: bounds.insetBy(dx: -1, dy: -1))
                     }
-                    glass.contentView = symbol
+                    glass.contentView = content
                     addSubview(glass)
                     glassSurface = glass
                 }
@@ -205,8 +203,9 @@ final class OverlayButtonView: NSView {
                 let color = glassTintColor(colored: colored)
                 if glass.tintColor != color { glass.tintColor = color }
                 glass.alphaValue = isControlEnabled ? 1 : 0.55
-                glass.contentView?.needsDisplay = true
+                (glass.contentView as? GlassControlContentView)?.symbol.needsDisplay = true
                 layoutGlassSurface()
+                if let pointerLight { updatePointerLight(pointerLight, hdrEnabled: hdrHighlightsEnabled) }
             } else {
                 glassSurface?.removeFromSuperview()
                 glassSurface = nil
@@ -291,7 +290,10 @@ final class OverlayButtonView: NSView {
 
         let lightPath = CGPath(ellipseIn: circleRect, transform: nil)
         if fallbackLightGeometry?.path != lightPath { fallbackLightGeometry = GlassLightGeometry(path: lightPath) }
-        if let fallbackLightGeometry { drawPointerLight(in: self, geometry: fallbackLightGeometry) }
+        if let fallbackLightGeometry, let context = NSGraphicsContext.current?.cgContext {
+            let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            fallbackLightGeometry.draw(sample: localLight(in: self), dark: dark, in: context, onButton: true)
+        }
 
         if shouldDrawGlassSymbol {
             drawSymbol(in: rect)
@@ -388,10 +390,36 @@ private final class GlassControlMaterialView: NSGlassEffectView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
+// The symbol must composite above both the SDR glow and the EDR reflections.
+// Keep the light in AppKit's unflipped coordinates, like the capsule.
+private final class GlassControlContentView: NSView {
+    let light = GlassPointerLightView(frame: .zero, onButton: true)
+    let symbol = GlassControlSymbolView(frame: .zero)
+    private var circle: CGPath?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        setAccessibilityElement(false)
+        for view in [light as NSView, symbol] {
+            view.frame = bounds
+            view.autoresizingMask = [.width, .height]
+            view.wantsLayer = true
+            view.setAccessibilityElement(false)
+            addSubview(view)
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    func updateLight(_ sample: GlassLightSample?, hdrEnabled: Bool) {
+        if circle?.boundingBoxOfPath != light.bounds { circle = CGPath(ellipseIn: light.bounds, transform: nil) }
+        if let circle { light.update(path: circle, sample: sample, hdrEnabled: hdrEnabled) }
+    }
+}
+
 private final class GlassControlSymbolView: NSView {
     var drawSymbol: ((NSRect) -> Void)?
-    var drawLight: ((GlassLightGeometry) -> Void)?
-    private var lightGeometry: GlassLightGeometry?
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -403,8 +431,6 @@ private final class GlassControlSymbolView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         NSGraphicsContext.current?.cgContext.clear(dirtyRect)
-        if lightGeometry?.bounds != bounds { lightGeometry = GlassLightGeometry(path: CGPath(ellipseIn: bounds, transform: nil)) }
-        if let lightGeometry { drawLight?(lightGeometry) }
         drawSymbol?(bounds)
     }
 }

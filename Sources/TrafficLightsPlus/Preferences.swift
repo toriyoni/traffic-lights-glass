@@ -38,6 +38,7 @@ final class Preferences: ObservableObject {
         static let spacing = "controlSpacingAdjustment"
         static let style = "controlStyle"
         static let followSystemGlassTransparency = "followSystemGlassTransparency"
+        static let hdrPointerHighlights = "hdrPointerHighlights"
         static let hiddenTrafficLightsEnabled = "hiddenTrafficLightsEnabled"
         static let hiddenTrafficLightRevealMode = "hiddenTrafficLightRevealMode"
         static let showInFullScreen = "showInFullScreen"
@@ -77,6 +78,10 @@ final class Preferences: ObservableObject {
 
     @Published var followSystemGlassTransparency: Bool {
         didSet { defaults.set(followSystemGlassTransparency, forKey: Key.followSystemGlassTransparency) }
+    }
+
+    @Published var hdrPointerHighlights: Bool {
+        didSet { defaults.set(hdrPointerHighlights, forKey: Key.hdrPointerHighlights) }
     }
 
     @Published var hiddenTrafficLightsEnabled: Bool {
@@ -134,6 +139,7 @@ final class Preferences: ObservableObject {
             Key.spacing: ControlLayout.defaultSpacingAdjustment,
             Key.style: ControlStyle.liquidGlass.rawValue,
             Key.followSystemGlassTransparency: true,
+            Key.hdrPointerHighlights: true,
             Key.hiddenTrafficLightsEnabled: true,
             Key.hiddenTrafficLightRevealMode: HiddenTrafficLightRevealMode.group.rawValue,
             Key.showInFullScreen: false,
@@ -155,6 +161,7 @@ final class Preferences: ObservableObject {
         // Migrate retired appearances without changing unrelated preferences.
         defaults.set(ControlStyle.liquidGlass.rawValue, forKey: Key.style)
         followSystemGlassTransparency = defaults.bool(forKey: Key.followSystemGlassTransparency)
+        hdrPointerHighlights = defaults.bool(forKey: Key.hdrPointerHighlights)
         hiddenTrafficLightsEnabled = defaults.bool(forKey: Key.hiddenTrafficLightsEnabled)
         hiddenTrafficLightRevealMode = HiddenTrafficLightRevealMode(
             rawValue: defaults.string(forKey: Key.hiddenTrafficLightRevealMode) ?? ""

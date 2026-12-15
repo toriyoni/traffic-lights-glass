@@ -26,6 +26,8 @@
 
 ![指针在灯内和胶囊边缘移动，柔光跟随，局部边缘反光增强](docs/showcase/v1.0.0/light.gif)
 
+1.0.1 开始支持 **HDR 指针高光**，可在 macOS 26 及以上的「设置 → 液态玻璃」中切换。光心和玻璃边缘能比普通白色更亮，实际效果随显示器和系统可用亮度变化。上方的 v1.0.0 GIF 只展示柔光和移动轨迹。可下载 [HDR 实测对照图（10 位 HEIC）](docs/hdr-pointer/comparison.heic?raw=true) 在支持 HDR 的屏幕上查看。
+
 ## 浅色或深色，都自然融入
 
 玻璃材质与彩色按钮适应浅色、深色外观。透明度默认跟随系统 Liquid Glass 设置，也可以在应用中固定为清透效果。
@@ -95,6 +97,8 @@ open "build/Traffic Lights Glass.app"
 Traffic Lights Glass enlarges macOS window controls inside a native Liquid Glass capsule. It provides independent button magnification, subtle pointer attraction, pointer lighting, an anchored window-layout menu, per-app overrides, and a switch to follow the system glass appearance.
 
 The previews above show the native v1.0.0 components in light and dark appearances: continuous hover transitions, gentle expansion and return, and light that follows the pointer. Recorded on macOS 27.2.1 with scripted pointer paths and 36 pt controls; GIFs play at their original speed at 50 fps.
+
+Starting in 1.0.1, **Settings → Liquid Glass → HDR Pointer Highlights** adds brighter reflections on supported displays running macOS 26 or later. The intensity depends on available display headroom. The v1.0.0 GIFs show the standard glow.
 
 Download **arm64** for Apple Silicon or **x86_64** for Intel from [Releases](https://github.com/toriyoni/traffic-lights-glass/releases/latest). Move the app into Applications and grant Accessibility access. macOS 13+ is required; native Liquid Glass requires macOS 26+.
 

@@ -34,6 +34,8 @@ enum AppString: String, CaseIterable {
     case liquidGlassHelp = "appearance.liquid_glass.help"
     case followSystemGlassTransparency = "appearance.liquid_glass.follow_system_transparency"
     case followSystemGlassTransparencyHelp = "appearance.liquid_glass.follow_system_transparency.help"
+    case hdrPointerHighlights = "appearance.liquid_glass.hdr_pointer"
+    case hdrPointerHighlightsHelp = "appearance.liquid_glass.hdr_pointer.help"
     case glassGroupRevealHelp = "hidden_traffic_lights.glass_group.help"
     case buttonSize = "button.size"
     case restoreDefault = "button.restore_default"

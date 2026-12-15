@@ -10,6 +10,7 @@ final class GlassGroupPanel: NSPanel {
 
     private let buttonContentView = GlassButtonContainerView(frame: .zero)
     private let pointerLightView = GlassPointerLightView(frame: .zero)
+    var hdrHighlightsEnabled = true
     private var materialView: NSView?
     private var nativeLightMask: NativeLightMaskView?
     private var usesOpaqueMaterial = false
@@ -36,8 +37,6 @@ final class GlassGroupPanel: NSPanel {
         acceptsMouseMovedEvents = true
         isReleasedWhenClosed = false
         animationBehavior = .none
-        pointerLightView.setAccessibilityElement(false)
-        pointerLightView.wantsLayer = true
 
         for view in buttonViews.values {
             buttonContentView.addSubview(view)
@@ -61,6 +60,13 @@ final class GlassGroupPanel: NSPanel {
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+
+    override func orderOut(_ sender: Any?) {
+        // A window can disappear before the pointer's exit fade completes.
+        pointerLightView.clear()
+        for button in buttonViews.values { button.updatePointerLight(nil) }
+        super.orderOut(sender)
+    }
 
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
         // Only the transparent rendering margin may extend above the usable
@@ -126,7 +132,8 @@ final class GlassGroupPanel: NSPanel {
         presentedOutlinePath = outline.copy(using: &localTransform)!
         updateMaterialOutline()
         if pointerLightView.frame != localFrame { pointerLightView.frame = localFrame }
-        pointerLightView.update(path: presentedOutlinePath!, sample: light?.offsetBy(dx: -frame.minX, dy: -frame.minY))
+        pointerLightView.update(path: presentedOutlinePath!, sample: light?.offsetBy(dx: -frame.minX, dy: -frame.minY),
+                                hdrEnabled: hdrHighlightsEnabled)
         presentedNativeMaskFrames = nativeButtonFrames.filter(Self.isValid).map {
             $0.offsetBy(dx: -frame.minX, dy: -frame.minY)
         }
@@ -145,6 +152,7 @@ final class GlassGroupPanel: NSPanel {
         for (action, view) in buttonViews {
             guard let buttonFrame = buttonFrames[action], Self.isValid(buttonFrame) else {
                 view.isHidden = true
+                view.updatePointerLight(nil)
                 view.resetInteractionState()
                 continue
             }
@@ -153,7 +161,7 @@ final class GlassGroupPanel: NSPanel {
             if view.frame != local { view.frame = local }
             let size = min(buttonFrame.width, buttonFrame.height)
             if view.controlSize != size { view.controlSize = size }
-            view.updatePointerLight(light)
+            view.updatePointerLight(light, hdrEnabled: hdrHighlightsEnabled)
             hasVisibleButton = true
         }
 

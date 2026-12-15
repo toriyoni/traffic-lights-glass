@@ -110,17 +110,39 @@ struct GlassLightGeometry {
         return amount * amount * (3 - 2 * amount)
     }
 
-    func draw(sample: GlassLightSample?, dark: Bool, in context: CGContext) {
+    static func lightRadius(in bounds: CGRect) -> CGFloat {
+        max(16, min(40, min(bounds.width, bounds.height) * 0.9))
+    }
+
+    var lightRadius: CGFloat { Self.lightRadius(in: bounds) }
+
+    func draw(sample: GlassLightSample?, dark: Bool, in context: CGContext, onButton: Bool = false) {
         guard let sample, sample.intensity.isFinite, sample.intensity > 0,
               sample.position.x.isFinite, sample.position.y.isFinite,
               bounds.width > 0, bounds.height > 0 else { return }
         let opacity = min(1, sample.intensity)
-        let radius = max(16, min(40, min(bounds.width, bounds.height) * 0.9))
+        let radius = lightRadius
         context.saveGState()
         context.addPath(path); context.clip()
+        if !dark && !onButton {
+            // A white reflection needs a little contrast even when SDR white
+            // is already the brightest pixel. Let the cool shoulder trail off
+            // before the edge of the spot, never along the whole outline.
+            let shoulder: [CGFloat] = [
+                0.31, 0.40, 0.54, 0,
+                0.31, 0.40, 0.54, 0.095 * opacity,
+                0.31, 0.40, 0.54, 0
+            ]
+            if let gradient = CGGradient(colorSpace: CGColorSpaceCreateDeviceRGB(), colorComponents: shoulder,
+                                         locations: [0, 0.46, 1], count: 3) {
+                context.setBlendMode(.normal)
+                context.drawRadialGradient(gradient, startCenter: sample.position, startRadius: 0,
+                                           endCenter: sample.position, endRadius: radius, options: [])
+            }
+        }
         context.setBlendMode(.screen)
         glow(in: context, at: sample.position, radius: radius, opacity: opacity * (dark ? 0.18 : 0.24))
-        glow(in: context, at: sample.position, radius: radius * 0.32, opacity: opacity * 0.12)
+        glow(in: context, at: sample.position, radius: radius * 0.36, opacity: opacity * (dark ? 0.12 : 0.21))
         let edge = edgeStrength(at: sample.position) * opacity
         if edge > 0.001 {
             context.saveGState()
@@ -144,24 +166,92 @@ struct GlassLightGeometry {
 final class GlassPointerLightView: NSView {
     private var geometry: GlassLightGeometry?
     private var sample: GlassLightSample?
+    private var hdrEnabled = true
+    private var highlights: GlassHDRHighlights?
+    private let onButton: Bool
+    private var dark: Bool { effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
+
+    init(frame: CGRect, onButton: Bool = false) {
+        self.onButton = onButton
+        super.init(frame: frame)
+        wantsLayer = true
+        setAccessibilityElement(false)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    func update(path: CGPath, sample: GlassLightSample?) {
-        let changed = geometry?.path != path || self.sample != sample
-        if geometry?.path != path { geometry = GlassLightGeometry(path: path) }
+    func update(path: CGPath, sample: GlassLightSample?, hdrEnabled: Bool = true) {
+        guard let sample, sample.position.x.isFinite, sample.position.y.isFinite,
+              sample.intensity.isFinite, sample.intensity > 0, !path.isEmpty else {
+            clear()
+            return
+        }
+        let box = path.boundingBoxOfPath
+        let reach = GlassLightGeometry.lightRadius(in: box)
+        guard box.insetBy(dx: -reach, dy: -reach).contains(sample.position) else {
+            clear()
+            return
+        }
+        let newPath = geometry?.path != path
+        if newPath { geometry = GlassLightGeometry(path: path) }
+        if newPath || self.sample != sample { needsDisplay = true }
         self.sample = sample
-        if changed { needsDisplay = true }
+        self.hdrEnabled = hdrEnabled
+        refreshHighlights()
+    }
+
+    func clear() {
+        guard sample != nil else { return }
+        sample = nil
+        highlights?.clear()
+        needsDisplay = true
+    }
+
+    private func refreshHighlights() {
+        // Current headroom can be 1 until content actually requests EDR.
+        // Use the destination display's capability and allow Core Animation
+        // to adapt the tagged highlights as the available headroom changes.
+        guard #available(macOS 26.0, *), let sample, hdrEnabled, let layer, let geometry,
+              let screen = window?.screen, screen.maximumPotentialExtendedDynamicRangeColorComponentValue > 1,
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency else {
+            highlights?.clear()
+            return
+        }
+        if highlights == nil { highlights = GlassHDRHighlights() }
+        highlights?.present(in: layer, geometry: geometry, sample: sample, dark: dark, onButton: onButton,
+                            scale: window?.backingScaleFactor ?? screen.backingScaleFactor)
     }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.clear(dirtyRect)
-        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        geometry?.draw(sample: sample, dark: dark, in: context)
+        geometry?.draw(sample: sample, dark: dark, in: context, onButton: onButton)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        let center = NotificationCenter.default
+        center.removeObserver(self, name: NSWindow.didChangeScreenNotification, object: nil)
+        if let window {
+            center.addObserver(self, selector: #selector(screenChanged(_:)), name: NSWindow.didChangeScreenNotification,
+                               object: window)
+        }
+        refreshHighlights()
+    }
+
+    @objc private func screenChanged(_ notification: Notification) { refreshHighlights() }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        refreshHighlights()
     }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
+        refreshHighlights()
         needsDisplay = true
     }
 }

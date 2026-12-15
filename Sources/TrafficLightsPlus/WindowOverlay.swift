@@ -219,6 +219,7 @@ final class WindowOverlay {
             cancelZoomMenuRequest(clearTriggeredState: true)
         }
         let controlSize = ControlLayout.effectiveSize(preferred: preferences.size)
+        glassPanel.hdrHighlightsEnabled = preferences.hdrPointerHighlights
         var buttons: [WindowAction: AXUIElement] = [:]
         var frames: [WindowAction: CGRect] = [:]
 

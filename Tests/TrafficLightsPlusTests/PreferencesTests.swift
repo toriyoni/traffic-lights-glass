@@ -19,6 +19,7 @@ private func withDefaults(_ body: (UserDefaults) throws -> Void) rethrows {
         #expect(preferences.spacing == 0)
         #expect(preferences.style == .liquidGlass)
         #expect(preferences.followSystemGlassTransparency)
+        #expect(preferences.hdrPointerHighlights)
         #expect(preferences.hiddenTrafficLightsEnabled)
         #expect(preferences.hiddenTrafficLightRevealMode == .group)
         #expect(!preferences.showInFullScreen)
@@ -29,6 +30,20 @@ private func withDefaults(_ body: (UserDefaults) throws -> Void) rethrows {
         #expect(preferences.minimizeBehavior == .minimizeWindow)
         #expect(preferences.zoomBehavior == .zoomWindow)
         #expect(preferences.quitOnCloseApplications.isEmpty)
+    }
+}
+
+@Test func hdrOptOutPersistsIndependentlyOfTheGlassMaterial() {
+    withDefaults { defaults in
+        let preferences = Preferences(defaults: defaults)
+        preferences.hdrPointerHighlights = false
+        let restored = Preferences(defaults: defaults)
+        #expect(!restored.hdrPointerHighlights)
+        #expect(restored.followSystemGlassTransparency)
+        restored.followSystemGlassTransparency = false
+        restored.hdrPointerHighlights = true
+        #expect(Preferences(defaults: defaults).hdrPointerHighlights)
+        #expect(!Preferences(defaults: defaults).followSystemGlassTransparency)
     }
 }
 
