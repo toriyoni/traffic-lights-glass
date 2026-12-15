@@ -26,7 +26,7 @@
 
 ![指针在灯内和胶囊边缘移动，柔光跟随，局部边缘反光增强](docs/showcase/v1.0.0/light.gif)
 
-1.0.1 开始支持 **HDR 指针高光**，可在 macOS 26 及以上的「设置 → 液态玻璃」中切换。光心和玻璃边缘能比普通白色更亮，实际效果随显示器和系统可用亮度变化。上方的 v1.0.0 GIF 只展示柔光和移动轨迹。可下载 [HDR 实测对照图（10 位 HEIC）](docs/hdr-pointer/comparison.heic?raw=true) 在支持 HDR 的屏幕上查看。
+1.0.1 开始支持 **HDR 指针高光**，可在 macOS 26 及以上的「设置 → 液态玻璃」中切换。光心和玻璃边缘能比普通白色更亮，实际效果随显示器和系统可用亮度变化。上方的 v1.0.0 GIF 只展示柔光和移动轨迹。可在支持 HDR 的屏幕上查看 [光照范围对照图（10 位 HEIC）](docs/hdr-pointer/radius.heic?raw=true) 和 [实测说明](docs/hdr-pointer/README.md)。
 
 ## 浅色或深色，都自然融入
 

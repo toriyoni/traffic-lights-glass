@@ -134,7 +134,7 @@ struct GlassLightGeometry {
                 0.31, 0.40, 0.54, 0
             ]
             if let gradient = CGGradient(colorSpace: CGColorSpaceCreateDeviceRGB(), colorComponents: shoulder,
-                                         locations: [0, 0.46, 1], count: 3) {
+                                         locations: [0, 0.62, 1], count: 3) {
                 context.setBlendMode(.normal)
                 context.drawRadialGradient(gradient, startCenter: sample.position, startRadius: 0,
                                            endCenter: sample.position, endRadius: radius, options: [])
@@ -142,7 +142,7 @@ struct GlassLightGeometry {
         }
         context.setBlendMode(.screen)
         glow(in: context, at: sample.position, radius: radius, opacity: opacity * (dark ? 0.18 : 0.24))
-        glow(in: context, at: sample.position, radius: radius * 0.36, opacity: opacity * (dark ? 0.12 : 0.21))
+        glow(in: context, at: sample.position, radius: radius * 0.65, opacity: opacity * (dark ? 0.12 : 0.21))
         let edge = edgeStrength(at: sample.position) * opacity
         if edge > 0.001 {
             context.saveGState()

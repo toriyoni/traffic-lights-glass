@@ -20,14 +20,18 @@ final class GlassHDRHighlights {
         guard let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB),
               let bitmap = CGContext(data: nil, width: 160, height: 160, bitsPerComponent: 16,
                                      bytesPerRow: 0, space: space, bitmapInfo: flags) else { return nil }
-        let stops: [CGFloat] = [
-            peak, peak, peak, 1,
-            peak, peak, peak, 0.78,
-            peak, peak, peak, 0.24,
-            peak, peak, peak, 0
-        ]
+        // Sample (1 - r²)⁴ once. The slope flattens at the light source
+        // and at the cutoff, so the widened light has no visible hard knee.
+        let segments = 32
+        var stops: [CGFloat] = []
+        for index in 0...segments {
+            let r = CGFloat(index) / CGFloat(segments)
+            let taper = 1 - r * r
+            let squared = taper * taper
+            stops.append(contentsOf: [peak, peak, peak, squared * squared])
+        }
         guard let gradient = CGGradient(colorSpace: space, colorComponents: stops,
-                                         locations: [0, 0.20, 0.54, 1], count: 4) else { return nil }
+                                        locations: nil, count: segments + 1) else { return nil }
         let center = CGPoint(x: 80, y: 80)
         bitmap.drawRadialGradient(gradient, startCenter: center, startRadius: 0,
                                   endCenter: center, endRadius: 80, options: [])
@@ -70,16 +74,18 @@ final class GlassHDRHighlights {
             if mask.path != geometry.path { mask.path = geometry.path }
         }
         let strength = min(1, sample.intensity)
-        let radius = geometry.lightRadius
+        // The texture spans both sides of the pointer. Match the full reach
+        // of the SDR glow and its offscreen culling on buttons and capsule.
+        let diameter = geometry.lightRadius * 2
         let center = sample.position
         // Colored glass needs a gentler hotspot to leave the tint visible.
         // The specular core is deliberately stronger on white title bars.
         let gain: CGFloat = onButton ? (dark ? 0.15 : 0.24) : (dark ? 0.28 : 0.55)
-        spot.bounds.size = CGSize(width: radius, height: radius)
+        spot.bounds.size = CGSize(width: diameter, height: diameter)
         spot.position = center
         spot.opacity = Float(gain * strength)
         let edge = geometry.edgeStrength(at: center)
-        reflection.bounds.size = CGSize(width: radius * 1.5, height: radius * 1.5)
+        reflection.bounds.size = spot.bounds.size
         reflection.position = center
         reflection.opacity = Float((dark ? 0.52 : 0.82) * edge * strength)
     }
