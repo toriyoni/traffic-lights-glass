@@ -10,7 +10,7 @@ private func precisionFrames(size: CGFloat = 23, origin: CGPoint = CGPoint(x: 12
 }
 
 @Test(arguments: [CGFloat(18), 23, 48])
-func displayClearancePreservesTheRightLimitWhenEitherOuterLightGrows(size: CGFloat) throws {
+func displayClearancePreservesFullMagnificationAtBothEdges(size: CGFloat) throws {
     let screen = CGRect(x: 0, y: 0, width: 800, height: 600)
     for origin in [CGPoint(x: 12, y: 12), CGPoint(x: 720, y: 12)] {
         let native = precisionFrames(size: 14, origin: origin)
@@ -18,12 +18,12 @@ func displayClearancePreservesTheRightLimitWhenEitherOuterLightGrows(size: CGFlo
         for selected in [WindowAction.close, .zoom] {
             let p = try #require(GlassGroupLayout.magnifiedPresentation(restingFrames: resting, weights: [selected: 1], windowFrame: screen))
             for other in WindowAction.allCases where other != selected {
-                #expect(p.buttonFrames[other]!.midX <= resting[other]!.midX + 0.000001)
+                if origin.x > 700 { #expect(p.buttonFrames[other]!.midX <= resting[other]!.midX + 0.000001) }
                 #expect(p.buttonFrames[other]!.width == resting[other]!.width)
                 #expect(abs(p.buttonFrames[other]!.midY - resting[other]!.midY) < 0.000001)
             }
-            #expect(abs(p.buttonFrames[.zoom]!.maxX - native[.zoom]!.maxX) < 0.000001)
-            #expect(p.buttonFrames[selected]!.width > resting[selected]!.width)
+            if origin.x > 700 { #expect(abs(p.buttonFrames[.zoom]!.maxX - native[.zoom]!.maxX) < 0.000001) }
+            #expect(abs(p.buttonFrames[selected]!.width - size * GlassGroupLayout.maximumMagnification) < 0.000001)
             #expect(screen.contains(p.capsuleFrame))
         }
     }

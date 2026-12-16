@@ -17,15 +17,7 @@ struct GlassGroupLayout {
     static let materialBleed: CGFloat = 16
     private static let windowInset: CGFloat = 4
 
-    // One growing button adds its own width and at most half that width
-    // again for the radius of the opposite endcap.
-    private static let hoverWidthFactor: CGFloat = 1.5
     private static let hoverRimReduction: CGFloat = 2
-
-    private static func hoverGrowth(diameter: CGFloat, clearance: CGFloat) -> CGFloat {
-        let room = max(0, clearance)
-        return min(diameter * (maximumMagnification - 1), room, (room + hoverRimReduction) / hoverWidthFactor)
-    }
 
     static func expandedFrames(
         nativeFrames: [WindowAction: CGRect],
@@ -39,27 +31,19 @@ struct GlassGroupLayout {
         let count = CGFloat(actions.count)
         let nativeDiameter = actions.compactMap { nativeFrames[$0] }
             .map { max($0.width, $0.height) }.max() ?? 0
-        let preferred = max(ControlLayout.effectiveSize(preferred: Double(controlSize)), nativeDiameter)
-
-        // Grow across the window's left edge when there is desktop space.
-        // Only the non-interactive glass rim may extend past the native lights.
-        let right = min(native.maxX, displayFrame.maxX - padding - windowInset)
-        let available = right - displayFrame.minX - padding
-        let minimum = count * nativeDiameter + (count - 1) * minimumHoverGap
-        guard available >= minimum else { return [:] }
-
-        // Split spare room between reveal and hover. If the native row
-        // already fills the space, use up to one compressed gap for hover
-        // so a flush-left window still responds to individual lights.
-        let reserve = min((available - minimum) / 2,
-                          max(minimumHoverGap, (available - native.width) / 2),
-                          preferred * (maximumMagnification - 1) * hoverWidthFactor)
-        let rowWidth = available - reserve
-        let diameter = min(preferred, (rowWidth - (count - 1) * minimumHoverGap) / count)
-        let spacing = count > 1 ? min(gap, (rowWidth - count * diameter) / (count - 1)) : 0
-        let clearance = available - count * diameter - (count - 1) * spacing
-        let growth = hoverGrowth(diameter: diameter, clearance: clearance)
+        let diameter = max(ControlLayout.effectiveSize(preferred: Double(controlSize)), nativeDiameter)
+        // Spend space to the left first, then narrow the gaps. Only the
+        // unavoidable overflow borrows space on the right of the native row.
+        let anchor = min(native.maxX, displayFrame.maxX - padding - windowInset)
+        let left = displayFrame.minX + padding
+        let spare = anchor - left - count * diameter
+        let spacing = count > 1 ? min(gap, max(minimumHoverGap, spare / (count - 1))) : 0
+        let width = count * diameter + (count - 1) * spacing
+        let right = max(anchor, left + width)
+        let growth = diameter * (maximumMagnification - 1)
         let radius = diameter / 2 + padding + max(0, growth / 2 - hoverRimReduction)
+        guard width + growth + 2 * radius - diameter <= displayFrame.width,
+              2 * (radius + windowInset) <= displayFrame.height else { return [:] }
         let centerY = min(max(native.midY, displayFrame.minY + windowInset + radius),
                           displayFrame.maxY - windowInset - radius)
         return Dictionary(uniqueKeysWithValues: actions.reversed().enumerated().map { index, action in
@@ -161,11 +145,11 @@ struct GlassGroupLayout {
             weights[action].flatMap { $0.isFinite ? min(1, max(0, $0)) : nil } ?? 0
         }
         // A cross-fade between two lights shares one light's growth budget.
-        let fullGrowth = hoverGrowth(diameter: resting.height - 2 * padding, clearance: resting.minX - windowFrame.minX)
+        let fullGrowth = (resting.height - 2 * padding) * (maximumMagnification - 1)
         let scale = fullGrowth / max(1, amounts.reduce(0, +))
 
-        // Keep the right endpoint fixed through hover transitions, too. Only
-        // growth changes the row layout. Attraction is applied independently.
+        // Anchor the right endpoint until the left end meets the display.
+        // Attraction is applied independently after display clamping.
         var unmagnetized: [WindowAction: CGRect] = [:]
         var shift: CGFloat = 0
         for i in actions.indices.reversed() {
@@ -286,11 +270,13 @@ struct GlassGroupLayout {
         let native = capsuleFrame(buttonFrames: nativeFrames) ?? resting
         // The largest right rim occurs when another light grows. The farthest
         // left reach occurs when the green light pushes both neighbors away.
-        let growth = hoverGrowth(diameter: resting.height - 2 * padding, clearance: resting.minX - windowFrame.minX)
+        let growth = (resting.height - 2 * padding) * (maximumMagnification - 1)
         let extraRadius = max(0, growth / 2 - hoverRimReduction)
         let widestRim = resting.insetBy(dx: -extraRadius, dy: -extraRadius)
         let leftTravel = growth + max(0, widestRim.maxX - windowFrame.maxX)
-        return widestRim.union(widestRim.offsetBy(dx: -leftTravel, dy: 0)).union(native)
+        let rightTravel = max(0, windowFrame.minX - (widestRim.minX - growth))
+        return widestRim.offsetBy(dx: rightTravel, dy: 0)
+            .union(widestRim.offsetBy(dx: -leftTravel, dy: 0)).union(native)
             .insetBy(dx: -maximumAttraction * 3, dy: -maximumAttraction * 3)
     }
 
@@ -371,6 +357,7 @@ struct GlassGroupRevealState {
     static let exitGrace: TimeInterval = 0.10
     static let expandDuration: TimeInterval = 0.24
     static let collapseDuration: TimeInterval = 0.18
+    static let yieldDuration: TimeInterval = 0.105
 
     private(set) var progress: CGFloat = 0
     private(set) var velocity: CGFloat = 0
@@ -427,9 +414,10 @@ struct GlassGroupRevealState {
         visible: Bool,
         elapsed: TimeInterval,
         reduceMotion: Bool,
-        alwaysVisible: Bool = false
+        alwaysVisible: Bool = false,
+        yielding: Bool = false
     ) {
-        let nextTarget: CGFloat = alwaysVisible || visible ? 1 : 0
+        let nextTarget: CGFloat = !yielding && (alwaysVisible || visible) ? 1 : 0
         if nextTarget != target {
             target = nextTarget
             startProgress = progress
@@ -437,14 +425,15 @@ struct GlassGroupRevealState {
             // Short reversals should not replay the full duration. Start from
             // the visible size and immediately head toward the new target.
             let distance = abs(target - progress)
-            animationDuration = (visible ? Self.expandDuration : Self.collapseDuration) * sqrt(Double(distance))
+            let duration = yielding ? Self.yieldDuration : (visible ? Self.expandDuration : Self.collapseDuration)
+            animationDuration = duration * sqrt(Double(distance))
             velocity = animationDuration > 0 ? 3 * (target - progress) / CGFloat(animationDuration) : 0
         }
-        if alwaysVisible {
+        if alwaysVisible || yielding {
             isEngaged = false
             exitStartedAt = nil
         }
-        if alwaysVisible || reduceMotion {
+        if (alwaysVisible && !yielding) || reduceMotion {
             progress = target
             velocity = 0
             animationElapsed = animationDuration

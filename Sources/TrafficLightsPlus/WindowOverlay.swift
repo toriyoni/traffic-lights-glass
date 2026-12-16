@@ -60,6 +60,12 @@ final class WindowOverlay {
     private var glassReveal = GlassGroupRevealState()
     private var glassMagnification = GlassMagnificationState()
     private var glassPointerLight = GlassPointerLightState()
+    private var toolbarYield = ToolbarYieldState()
+    private var toolbarStrip: CGRect?
+    private var toolbarControls: [CGRect]?
+    private var toolbarScanPending = false
+    private var toolbarReturnInProgress = false
+    private var lastLight: (action: WindowAction, frame: CGRect)?
     private(set) var windowFrame = CGRect.zero
     private(set) var title = ""
     private(set) var cgWindowID: CGWindowID?
@@ -123,6 +129,9 @@ final class WindowOverlay {
         self.pointerLocation = pointerLocation
         bundleIdentifier = NSRunningApplication(processIdentifier: key.pid)?.bundleIdentifier
         window = key.element
+        glassPanel.shouldYieldMouse = { [weak self] point in
+            self?.yieldToToolbar(at: point, now: ProcessInfo.processInfo.systemUptime) == true
+        }
         for view in glassPanel.buttonViews.values {
             view.actionHandler = { [weak self] action in self?.perform(action) }
             view.pressHandler = { [weak self] _ in self?.cancelZoomMenuRequest() }
@@ -139,14 +148,20 @@ final class WindowOverlay {
     // native controls. Visible/animating controls must also handle pointer exit.
     func needsPointerUpdate(at location: CGPoint) -> Bool {
         guard !isSuppressed, isEligibleForDisplay else { return false }
-        if presentationState != .hidden || presentationTimer != nil { return true }
+        if presentationState != .hidden || presentationTimer != nil || (toolbarYield.isYielding && !hiddenModeEnabled) {
+            return true
+        }
+        return activationRegion?.contains(location) == true
+    }
+
+    private var activationRegion: CGRect? {
         if !pointerActivationRegionIsValid {
             pointerActivationRegion = GlassGroupLayout.activationRegion(
                 nativeFrames: appKitNativeControlFrames(actions: preparedActions)
             )
             pointerActivationRegionIsValid = true
         }
-        return pointerActivationRegion?.contains(location) == true
+        return pointerActivationRegion
     }
 
     private func startPresentationTimer() {
@@ -253,11 +268,11 @@ final class WindowOverlay {
             view.isWindowActive = isActiveWindow
         }
         prepareGlassFrames()
+        refreshToolbarControls()
         return !preparedActions.isEmpty
     }
 
-    // Recompute from native offsets on every move. A translated, previously
-    // compacted layout would stay small after dragging away from a display edge.
+    // Recompute left clearance and potential toolbar overlap on every move.
     private func prepareGlassFrames() {
         pointerActivationRegionIsValid = false
         let nativeFrames = Dictionary(uniqueKeysWithValues: targetButtons.keys.compactMap { action -> (WindowAction, CGRect)? in
@@ -271,6 +286,60 @@ final class WindowOverlay {
         preparedActions = Set(preparedCGFrames.keys)
         availableActions.formIntersection(preparedActions)
         visibleActions.formIntersection(preparedActions)
+        configureToolbarAvoidance(nativeFrames: nativeFrames)
+    }
+
+    private func configureToolbarAvoidance(nativeFrames: [WindowAction: CGRect]) {
+        var strip: CGRect?
+        lastLight = nil
+        if let action = WindowAction.allCases.last(where: { preparedCGFrames[$0] != nil }),
+           let last = preparedCGFrames[action], let frame = appKitFrame(for: last),
+           let native = GlassGroupLayout.capsuleFrame(buttonFrames: nativeFrames, padding: 0),
+           let resting = GlassGroupLayout.capsuleFrame(buttonFrames: preparedCGFrames) {
+            let growth = last.width * (GlassGroupLayout.maximumMagnification - 1)
+            let overflow = max(0, glassPresentationBounds.minX + growth * 1.5 - resting.minX)
+            if last.maxX + overflow > native.maxX {
+                let end = min(windowFrame.maxX, last.maxX + overflow + GlassGroupLayout.padding)
+                strip = CGRect(x: native.maxX, y: native.minY, width: end - native.maxX, height: native.height)
+                lastLight = (action, frame)
+            }
+        }
+        if strip != toolbarStrip {
+            toolbarStrip = strip
+            toolbarControls = nil
+            toolbarYield = ToolbarYieldState()
+            toolbarReturnInProgress = false
+        }
+    }
+
+    // Only scan on window refreshes, never on the mouse or animation path.
+    private func refreshToolbarControls() {
+        guard let strip = toolbarStrip, !toolbarScanPending else { return }
+        toolbarScanPending = true
+        ToolbarTargets.read(pid: key.pid, window: window, strip: strip) { [weak self] result in
+            guard let self else { return }
+            self.toolbarScanPending = false
+            guard self.toolbarStrip == strip else { return }
+            self.toolbarControls = result?.compactMap { self.appKitFrame(for: $0) }
+        }
+    }
+
+    private func yieldToToolbar(at point: CGPoint, now: TimeInterval) -> Bool {
+        guard let lastLight, let native = activationRegion, !isMinimizeDismissalInProgress,
+              !isNativeZoomClickInFlight else { return false }
+        let green = glassPanel.isVisible ? glassPanel.presentedButtonFrames[lastLight.action] : nil
+        let wasYielding = toolbarYield.isYielding
+        let yielding = toolbarYield.update(
+            pointer: point, now: now, native: native, resting: lastLight.frame, green: green ?? lastLight.frame,
+            controls: toolbarControls, menu: zoomMenuPanel?.placement, alwaysVisible: !hiddenModeEnabled
+        )
+        if yielding && !wasYielding {
+            glassPanel.ignoresMouseEvents = true
+            cancelZoomMenuRequest(clearTriggeredState: true)
+            dismissCustomZoomMenu()
+            toolbarReturnInProgress = !hiddenModeEnabled
+        }
+        return yielding
     }
 
     func bind(to windowID: CGWindowID) {
@@ -343,7 +412,8 @@ final class WindowOverlay {
             return
         }
 
-        let desiredActions = isMinimizeDismissalInProgress
+        let yielding = yieldToToolbar(at: mouseLocation, now: now)
+        let desiredActions = isMinimizeDismissalInProgress || yielding
             ? Set<WindowAction>()
             : desiredExpandedActions(mouseLocation: mouseLocation, now: now)
         // An idle interval is not animation time: start a newly triggered reveal
@@ -358,8 +428,10 @@ final class WindowOverlay {
             visible: !desiredActions.isEmpty,
             elapsed: elapsed,
             reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-            alwaysVisible: !hiddenModeEnabled && !isMinimizeDismissalInProgress
+            alwaysVisible: !hiddenModeEnabled && !isMinimizeDismissalInProgress && !toolbarReturnInProgress,
+            yielding: yielding
         )
+        if !yielding && glassReveal.progress == 1 { toolbarReturnInProgress = false }
         let hitFrames = glassPanel.isVisible ? glassPanel.presentedButtonFrames
             : appKitNativeControlFrames(actions: availableActions)
         let targetWeights = desiredActions.isEmpty ? [:] : GlassGroupLayout.magnificationWeights(
@@ -513,9 +585,7 @@ final class WindowOverlay {
             return availableActions
         }
 
-        let nativeRegion = GlassGroupLayout.activationRegion(
-            nativeFrames: appKitNativeControlFrames(actions: availableActions)
-        )
+        let nativeRegion = activationRegion
         var capsule = GlassGroupLayout.capsuleFrame(
             buttonFrames: appKitControlFrames(actions: availableActions)
         )
@@ -525,7 +595,7 @@ final class WindowOverlay {
             capsule = capsule.map { $0.union(liveCapsule) } ?? liveCapsule
         }
         capsule = capsule?.insetBy(dx: -GlassGroupLayout.retentionPadding, dy: -GlassGroupLayout.retentionPadding)
-        if let region = nativeRegion, let bounds = capsule, bounds.maxX > region.maxX {
+        if toolbarStrip == nil, let region = nativeRegion, let bounds = capsule, bounds.maxX > region.maxX {
             capsule = CGRect(x: bounds.minX, y: bounds.minY, width: max(0, region.maxX - bounds.minX), height: bounds.height)
         }
         return glassReveal.desiredVisibility(
@@ -623,6 +693,8 @@ final class WindowOverlay {
     }
 
     private func resetPresentationProgress() {
+        toolbarYield = ToolbarYieldState()
+        toolbarReturnInProgress = false
         glassReveal.reset()
         glassMagnification.reset()
         glassPointerLight.reset()

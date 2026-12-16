@@ -18,7 +18,7 @@
 
 开启隐藏式红绿灯后，胶囊从窗口原本的小按钮位置展开，指针离开时轻轻收回。先快后慢的节奏让指针更容易跟上按钮的位置。
 
-从 1.0.2 起，红绿灯向左展开，给绿灯右侧的工具栏按钮留出点击空间。窗口贴近屏幕左边缘时，灯距和放大幅度会自动调整。
+从 1.0.2 起，红绿灯优先向左展开。贴近屏幕左边缘时，按钮仍按设定尺寸放大。指针越过绿灯中心、朝右侧工具栏按钮移动时，胶囊会让开，方便直接点击。
 
 ![指针靠近时从原位展开，离开时平滑收回；演示包含连续进入与离开](docs/showcase/v1.0.0/reveal.gif)
 
@@ -100,7 +100,7 @@ open "build/Traffic Lights Glass.app"
 
 Traffic Lights Glass enlarges macOS window controls inside a native Liquid Glass capsule. It provides independent button magnification, subtle pointer attraction, pointer lighting, an anchored window-layout menu, per-app overrides, and a switch to follow the system glass appearance.
 
-Starting with 1.0.2, the lights expand to the left to keep the toolbar next to the green button clickable. Spacing and magnification adapt near the left edge of the display.
+Starting with 1.0.2, the lights expand to the left when possible and keep their full size at the display edge. Moving past the green button toward a neighboring toolbar control makes the capsule yield to the next click.
 
 The pointer lighting demo shows v1.0.1. The other demos show v1.0.0. The GIFs were recorded on macOS 27.2.1 with scripted pointer paths and 36 pt controls and play at their original speed at 50 fps.
 

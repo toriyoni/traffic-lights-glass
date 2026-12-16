@@ -7,6 +7,7 @@ final class GlassGroupPanel: NSPanel {
     let buttonViews: [WindowAction: OverlayButtonView]
     private(set) var presentedCapsuleFrame: NSRect?
     private(set) var presentedButtonFrames: [WindowAction: NSRect] = [:]
+    var shouldYieldMouse: ((CGPoint) -> Bool)?
 
     private let buttonContentView = GlassButtonContainerView(frame: .zero)
     private let pointerLightView = GlassPointerLightView(frame: .zero)
@@ -66,7 +67,8 @@ final class GlassGroupPanel: NSPanel {
         // click immediately, even before the tracker's next animation frame.
         if event.type == .mouseMoved, !ignoresMouseEvents {
             let point = convertPoint(toScreen: event.locationInWindow)
-            if GlassGroupLayout.hoveredAction(buttonFrames: presentedButtonFrames, pointer: point) == nil {
+            if shouldYieldMouse?(point) == true ||
+                GlassGroupLayout.hoveredAction(buttonFrames: presentedButtonFrames, pointer: point) == nil {
                 ignoresMouseEvents = true
             }
         }

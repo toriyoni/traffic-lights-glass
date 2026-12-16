@@ -30,7 +30,7 @@ private let glassNativeFrames: [WindowAction: CGRect] = [
 }
 
 @Test(arguments: [CGFloat(18), 25, 28, 48])
-func toolbarStaysOutsideEveryFrameOfRevealAndHover(size: CGFloat) throws {
+func fullSizeRevealUsesTheLeftSideBeforeBorrowingToolbarSpace(size: CGFloat) throws {
     let display = CGRect(x: -1440, y: -200, width: 1440, height: 900)
     for distance: CGFloat in [0, 12.5, 48, 120, 300] {
         let native = glassNativeFrames.mapValues { $0.offsetBy(dx: display.minX + distance, dy: 70) }
@@ -42,8 +42,9 @@ func toolbarStaysOutsideEveryFrameOfRevealAndHover(size: CGFloat) throws {
         let expanded = GlassGroupLayout.expandedFrames(nativeFrames: native, controlSize: size, displayFrame: display)
         let close = try #require(expanded[.close])
         #expect(close.minX < native[.close]!.minX)
-        #expect(close.width >= green.width && close.width <= size)
-        if distance == 300 { #expect(close.width == size) }
+        #expect(close.width == size)
+        let minimumRight = display.minX + GlassGroupLayout.padding + size * 3 + GlassGroupLayout.minimumHoverGap * 2
+        #expect(expanded[.zoom]!.maxX == max(green.maxX, minimumRight))
         let host = try #require(GlassGroupLayout.presentationEnvelope(
             nativeFrames: native, expandedFrames: expanded, windowFrame: display
         ))
@@ -57,10 +58,19 @@ func toolbarStaysOutsideEveryFrameOfRevealAndHover(size: CGFloat) throws {
                     ))
                     #expect(display.contains(p.capsuleFrame))
                     #expect(host.contains(p.capsuleFrame))
-                    #expect(p.buttonFrames[.zoom]!.maxX <= green.maxX + 0.000001)
-                    #expect(GlassGroupLayout.hoveredAction(buttonFrames: p.buttonFrames, pointer: adjacent) == nil)
-                    #expect(GlassGroupLayout.hoveredAction(buttonFrames: p.buttonFrames,
-                        pointer: CGPoint(x: green.midX, y: green.midY)) == .zoom)
+                    let last = try #require(p.buttonFrames[.zoom])
+                    let growth = size * (GlassGroupLayout.maximumMagnification - 1)
+                    let leftClearance = close.minX - display.minX - GlassGroupLayout.padding
+                    if leftClearance >= growth * 1.5 {
+                        #expect(last.maxX <= green.maxX + 0.000001)
+                        #expect(GlassGroupLayout.hoveredAction(buttonFrames: p.buttonFrames, pointer: adjacent) == nil)
+                        #expect(GlassGroupLayout.hoveredAction(buttonFrames: p.buttonFrames,
+                            pointer: CGPoint(x: green.midX, y: green.midY)) == .zoom)
+                    } else {
+                        #expect(last.maxX <= max(green.maxX, minimumRight) + growth * 1.5 + 0.000001)
+                        #expect(GlassGroupLayout.hoveredAction(buttonFrames: p.buttonFrames,
+                            pointer: CGPoint(x: last.midX, y: last.midY)) == .zoom)
+                    }
                 }
             }
         }
@@ -80,8 +90,9 @@ func toolbarStaysOutsideEveryFrameOfRevealAndHover(size: CGFloat) throws {
             restingFrames: resting, weights: [action: 1], windowFrame: display
         ))
         let light = try #require(p.buttonFrames[action])
-        #expect(light.width > resting[action]!.width)
-        #expect(p.buttonFrames[.zoom]!.maxX <= native[.zoom]!.maxX + 0.000001)
+        #expect(resting[action]!.width == 25)
+        #expect(light.width == 36.25)
+        #expect(p.buttonFrames[.zoom]!.maxX > native[.zoom]!.maxX)
         #expect(p.capsuleFrame.minX >= -0.000001)
         #expect(p.capsuleFrame.minX < native[.close]!.minX)
     }
