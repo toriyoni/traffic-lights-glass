@@ -69,6 +69,8 @@ final class WindowOverlay {
     private var targetButtons: [WindowAction: AXUIElement] = [:]
     private var nativeCenterOffsets: [WindowAction: CGPoint] = [:]
     private var nativeFrameOffsets: [WindowAction: CGRect] = [:]
+    private var preferredControlSize: CGFloat = CGFloat(ControlLayout.defaultSize)
+    private var glassPresentationBounds = CGRect.zero
     private var preparedCGFrames: [WindowAction: CGRect] = [:]
     private var preparedActions = Set<WindowAction>()
     private var availableActions = Set<WindowAction>()
@@ -139,10 +141,8 @@ final class WindowOverlay {
         guard !isSuppressed, isEligibleForDisplay else { return false }
         if presentationState != .hidden || presentationTimer != nil { return true }
         if !pointerActivationRegionIsValid {
-            pointerActivationRegion = ControlLayout.activationRegion(
-                controlFrames: appKitNativeControlFrames(actions: preparedActions),
-                actions: preparedActions,
-                padding: GlassGroupLayout.activationPadding
+            pointerActivationRegion = GlassGroupLayout.activationRegion(
+                nativeFrames: appKitNativeControlFrames(actions: preparedActions)
             )
             pointerActivationRegionIsValid = true
         }
@@ -218,10 +218,9 @@ final class WindowOverlay {
            configuredBehaviors[hoveredZoomMenuAction] != .zoomWindow {
             cancelZoomMenuRequest(clearTriggeredState: true)
         }
-        let controlSize = ControlLayout.effectiveSize(preferred: preferences.size)
+        preferredControlSize = ControlLayout.effectiveSize(preferred: preferences.size)
         glassPanel.hdrHighlightsEnabled = preferences.hdrPointerHighlights
         var buttons: [WindowAction: AXUIElement] = [:]
-        var frames: [WindowAction: CGRect] = [:]
 
         for action in WindowAction.allCases {
             guard let button: AXUIElement = copyAttribute(attribute(for: action), from: window) else { continue }
@@ -241,39 +240,37 @@ final class WindowOverlay {
             }
         }
 
-        let nativeFrames = Dictionary(uniqueKeysWithValues: buttons.keys.compactMap { action -> (WindowAction, CGRect)? in
-            guard let offset = nativeFrameOffsets[action] else { return nil }
-            return (action, offset.offsetBy(dx: frame.minX, dy: frame.minY))
-        })
-        frames = GlassGroupLayout.expandedFrames(
-            nativeFrames: nativeFrames,
-            controlSize: controlSize,
-            windowFrame: frame
-        )
-        frames = GlassGroupLayout.reservingHoverClearance(restingFrames: frames,
-            displayFrame: glassDisplayBounds(for: frames))
-
         report("pid=\(key.pid) controls=\(buttons.count)")
 
         targetButtons = buttons
         if targetButtons[.zoom] == nil { cancelZoomMenuRequest(clearTriggeredState: true) }
-        preparedCGFrames.removeAll(keepingCapacity: true)
-        preparedActions.removeAll(keepingCapacity: true)
-        for action in WindowAction.allCases {
-            guard let view = glassPanel.buttonViews[action], let cgFrame = frames[action],
-                  buttons[action] != nil, appKitFrame(for: cgFrame) != nil else { continue }
+        for action in buttons.keys {
+            guard let view = glassPanel.buttonViews[action] else { continue }
             let behavior = configuredBehaviors[action] ?? ButtonBehavior.defaultBehavior(for: action)
-            view.controlSize = controlSize
             view.language = preferences.language
             view.behavior = behavior
             view.isControlEnabled = isBehaviorEnabled(behavior, buttons: buttons)
             view.isWindowActive = isActiveWindow
-            preparedCGFrames[action] = cgFrame
-            preparedActions.insert(action)
         }
+        prepareGlassFrames()
+        return !preparedActions.isEmpty
+    }
+
+    // Recompute from native offsets on every move. A translated, previously
+    // compacted layout would stay small after dragging away from a display edge.
+    private func prepareGlassFrames() {
+        pointerActivationRegionIsValid = false
+        let nativeFrames = Dictionary(uniqueKeysWithValues: targetButtons.keys.compactMap { action -> (WindowAction, CGRect)? in
+            guard let offset = nativeFrameOffsets[action] else { return nil }
+            return (action, offset.offsetBy(dx: windowFrame.minX, dy: windowFrame.minY))
+        })
+        glassPresentationBounds = glassDisplayBounds(for: nativeFrames)
+        preparedCGFrames = GlassGroupLayout.expandedFrames(
+            nativeFrames: nativeFrames, controlSize: preferredControlSize, displayFrame: glassPresentationBounds
+        )
+        preparedActions = Set(preparedCGFrames.keys)
         availableActions.formIntersection(preparedActions)
         visibleActions.formIntersection(preparedActions)
-        return !preparedActions.isEmpty
     }
 
     func bind(to windowID: CGWindowID) {
@@ -312,15 +309,8 @@ final class WindowOverlay {
         )
         guard abs(delta.x) > 0.01 || abs(delta.y) > 0.01 else { return }
 
-        pointerActivationRegionIsValid = false
         windowFrame.origin = currentWindowFrame.origin
-
-        for action in preparedActions {
-            guard var cgFrame = preparedCGFrames[action] else { continue }
-            cgFrame.origin.x += delta.x
-            cgFrame.origin.y += delta.y
-            preparedCGFrames[action] = cgFrame
-        }
+        prepareGlassFrames()
     }
 
     func updatePresentation(
@@ -523,10 +513,8 @@ final class WindowOverlay {
             return availableActions
         }
 
-        let nativeRegion = ControlLayout.activationRegion(
-            controlFrames: appKitNativeControlFrames(actions: availableActions),
-            actions: availableActions,
-            padding: GlassGroupLayout.activationPadding
+        let nativeRegion = GlassGroupLayout.activationRegion(
+            nativeFrames: appKitNativeControlFrames(actions: availableActions)
         )
         var capsule = GlassGroupLayout.capsuleFrame(
             buttonFrames: appKitControlFrames(actions: availableActions)
@@ -537,6 +525,9 @@ final class WindowOverlay {
             capsule = capsule.map { $0.union(liveCapsule) } ?? liveCapsule
         }
         capsule = capsule?.insetBy(dx: -GlassGroupLayout.retentionPadding, dy: -GlassGroupLayout.retentionPadding)
+        if let region = nativeRegion, let bounds = capsule, bounds.maxX > region.maxX {
+            capsule = CGRect(x: bounds.minX, y: bounds.minY, width: max(0, region.maxX - bounds.minX), height: bounds.height)
+        }
         return glassReveal.desiredVisibility(
             pointer: mouseLocation, nativeRegion: nativeRegion,
             expandedRegion: capsule, now: now
@@ -647,21 +638,14 @@ final class WindowOverlay {
         })
     }
 
-    private var glassPresentationBounds: CGRect {
-        // An edge light expands outwards, even a few points past the target
-        // window's edge. Clamp to the display, rather than pushing all three
-        // lights to the right whenever the red light grows.
-        glassDisplayBounds(for: preparedCGFrames)
-    }
-
     private func glassDisplayBounds(for frames: [WindowAction: CGRect]) -> CGRect {
-        guard let light = WindowAction.allCases.compactMap({ frames[$0] }).first else { return windowFrame }
+        guard let light = WindowAction.allCases.compactMap({ frames[$0] }).last else { return .zero }
         for screen in NSScreen.screens {
             guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { continue }
             let bounds = CGDisplayBounds(CGDirectDisplayID(number.uint32Value))
             if bounds.contains(CGPoint(x: light.midX, y: light.midY)) { return bounds }
         }
-        return windowFrame
+        return .zero
     }
 
     private func appKitNativeControlFrames(actions: Set<WindowAction>) -> [WindowAction: CGRect] {

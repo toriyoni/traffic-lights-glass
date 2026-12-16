@@ -17,44 +17,63 @@ struct GlassGroupLayout {
     static let materialBleed: CGFloat = 16
     private static let windowInset: CGFloat = 4
 
+    // One growing button adds its own width and at most half that width
+    // again for the radius of the opposite endcap.
+    private static let hoverWidthFactor: CGFloat = 1.5
+    private static let hoverRimReduction: CGFloat = 2
+
+    private static func hoverGrowth(diameter: CGFloat, clearance: CGFloat) -> CGFloat {
+        let room = max(0, clearance)
+        return min(diameter * (maximumMagnification - 1), room, (room + hoverRimReduction) / hoverWidthFactor)
+    }
+
     static func expandedFrames(
         nativeFrames: [WindowAction: CGRect],
         controlSize: CGFloat,
-        windowFrame: CGRect
+        displayFrame: CGRect
     ) -> [WindowAction: CGRect] {
-        guard isUsable(windowFrame) else { return [:] }
-        let actions = WindowAction.allCases.filter {
-            nativeFrames[$0].map(isUsable) == true
-        }
-        guard !actions.isEmpty,
-              let nativeUnion = capsuleFrame(buttonFrames: nativeFrames, padding: 0) else { return [:] }
-
-        // A small preference must never shrink an unusually large native button.
+        guard isUsable(displayFrame),
+              let native = capsuleFrame(buttonFrames: nativeFrames, padding: 0),
+              native.minX >= displayFrame.minX else { return [:] }
+        let actions = WindowAction.allCases.filter { nativeFrames[$0].map(isUsable) == true }
+        let count = CGFloat(actions.count)
         let nativeDiameter = actions.compactMap { nativeFrames[$0] }
             .map { max($0.width, $0.height) }.max() ?? 0
-        let diameter = max(ControlLayout.effectiveSize(preferred: Double(controlSize)), nativeDiameter)
-        let groupWidth = CGFloat(actions.count) * diameter + CGFloat(actions.count - 1) * gap
-        let edgeInset = windowInset + padding
-        var left = max(nativeUnion.midX - groupWidth / 2, windowFrame.minX + edgeInset)
-        var top = max(nativeUnion.midY - diameter / 2, windowFrame.minY + edgeInset)
+        let preferred = max(ControlLayout.effectiveSize(preferred: Double(controlSize)), nativeDiameter)
 
-        // Keep the capsule inside a normal window without compressing the
-        // buttons into each other in the rare case of a very narrow window.
-        if windowFrame.width >= groupWidth + edgeInset * 2 {
-            left = min(left, windowFrame.maxX - edgeInset - groupWidth)
-        }
-        if windowFrame.height >= diameter + edgeInset * 2 {
-            top = min(top, windowFrame.maxY - edgeInset - diameter)
-        }
+        // Grow across the window's left edge when there is desktop space.
+        // Only the non-interactive glass rim may extend past the native lights.
+        let right = min(native.maxX, displayFrame.maxX - padding - windowInset)
+        let available = right - displayFrame.minX - padding
+        let minimum = count * nativeDiameter + (count - 1) * minimumHoverGap
+        guard available >= minimum else { return [:] }
 
-        return Dictionary(uniqueKeysWithValues: actions.enumerated().map { index, action in
-            (action, CGRect(
-                x: left + CGFloat(index) * (diameter + gap),
-                y: top,
-                width: diameter,
-                height: diameter
-            ))
+        // Split spare room between reveal and hover. If the native row
+        // already fills the space, use up to one compressed gap for hover
+        // so a flush-left window still responds to individual lights.
+        let reserve = min((available - minimum) / 2,
+                          max(minimumHoverGap, (available - native.width) / 2),
+                          preferred * (maximumMagnification - 1) * hoverWidthFactor)
+        let rowWidth = available - reserve
+        let diameter = min(preferred, (rowWidth - (count - 1) * minimumHoverGap) / count)
+        let spacing = count > 1 ? min(gap, (rowWidth - count * diameter) / (count - 1)) : 0
+        let clearance = available - count * diameter - (count - 1) * spacing
+        let growth = hoverGrowth(diameter: diameter, clearance: clearance)
+        let radius = diameter / 2 + padding + max(0, growth / 2 - hoverRimReduction)
+        let centerY = min(max(native.midY, displayFrame.minY + windowInset + radius),
+                          displayFrame.maxY - windowInset - radius)
+        return Dictionary(uniqueKeysWithValues: actions.reversed().enumerated().map { index, action in
+            (action, CGRect(x: right - diameter - CGFloat(index) * (diameter + spacing),
+                            y: centerY - diameter / 2, width: diameter, height: diameter))
         })
+    }
+
+    /// The activation margin must not wake the overlay over the next toolbar item.
+    static func activationRegion(nativeFrames: [WindowAction: CGRect]) -> CGRect? {
+        guard let native = capsuleFrame(buttonFrames: nativeFrames, padding: 0) else { return nil }
+        var region = native.insetBy(dx: -activationPadding, dy: -activationPadding)
+        region.size.width = native.maxX - region.minX
+        return region
     }
 
     static func capsuleFrame(
@@ -66,27 +85,6 @@ struct GlassGroupLayout {
         for frame in frames.dropFirst() { union = union.union(frame) }
         let safePadding = padding.isFinite ? max(padding, 0) : Self.padding
         return union.insetBy(dx: -safePadding, dy: -safePadding)
-    }
-
-    /// Reserve edge clearance once in the resting layout. Entering a hover
-    /// state must not make display clamping reposition the untouched lights.
-    static func reservingHoverClearance(
-        restingFrames: [WindowAction: CGRect], displayFrame: CGRect
-    ) -> [WindowAction: CGRect] {
-        guard let resting = capsuleFrame(buttonFrames: restingFrames), isUsable(displayFrame) else { return restingFrames }
-        let unconstrained = resting.insetBy(dx: -resting.width * 4, dy: -resting.height * 4)
-        var required = resting
-        for action in restingFrames.keys {
-            if let p = magnifiedPresentation(restingFrames: restingFrames, weights: [action: 1], windowFrame: unconstrained) {
-                required = required.union(p.capsuleFrame)
-            }
-        }
-        let available = displayFrame.insetBy(dx: windowInset, dy: windowInset)
-        let dx = required.width <= available.width
-            ? min(max(required.minX, available.minX), available.maxX - required.width) - required.minX : 0
-        let dy = required.height <= available.height
-            ? min(max(required.minY, available.minY), available.maxY - required.height) - required.minY : 0
-        return restingFrames.mapValues { $0.offsetBy(dx: dx, dy: dy) }
     }
 
     struct Presentation {
@@ -158,52 +156,48 @@ struct GlassGroupLayout {
         guard isUsable(windowFrame),
               let resting = capsuleFrame(buttonFrames: restingFrames) else { return nil }
         let actions = WindowAction.allCases.filter { restingFrames[$0].map(isUsable) == true }
-        let growth = actions.map { action -> CGFloat in
-            let frame = restingFrames[action]!
-            let weight = weights[action].flatMap { $0.isFinite ? min(1, max(0, $0)) : nil } ?? 0
-            return max(frame.width, frame.height) * (maximumMagnification - 1) * weight
-        }
-        let middle = actions.count / 2
-        let odd = !actions.count.isMultiple(of: 2)
-        let compression = zip(growth, growth.dropFirst()).map {
-            min(gap - minimumHoverGap, ($0 + $1) / 2 * gapCompression)
-        }
-        // With a missing middle light, only the growing side should consume
-        // the shared gap. Splitting it equally would move the untouched light.
-        let rightShare = odd ? 0 : compression[middle - 1] * growth[middle]
-            / max(0.000001, growth[middle - 1] + growth[middle])
-        let unmagnetized = Dictionary(uniqueKeysWithValues: actions.enumerated().map { index, action in
-            let frame = restingFrames[action]!
-            let diameter = max(frame.width, frame.height) + growth[index]
-            let shift: CGFloat
-            if odd && index == middle {
-                shift = 0
-            } else if index < middle {
-                shift = -(growth[index] / 2 + growth[(index + 1)..<middle].reduce(0, +)
-                          + (odd ? growth[middle] / 2 : 0))
-                    + compression[index..<middle].reduce(0, +)
-                    - rightShare
-            } else {
-                let start = odd ? middle + 1 : middle
-                shift = growth[index] / 2 + growth[start..<index].reduce(0, +)
-                    + (odd ? growth[middle] / 2 : 0)
-                    - compression[middle..<index].reduce(0, +)
-                    - rightShare
-            }
-            return (action, CGRect(x: frame.midX + shift - diameter / 2,
-                                   y: frame.midY - diameter / 2, width: diameter, height: diameter))
-        })
         guard let first = actions.first, let last = actions.last else { return nil }
-        let strength = actions.map { min(1, max(0, weights[$0].flatMap { $0.isFinite ? $0 : nil } ?? 0)) }.max() ?? 0
+        let amounts = actions.map { action -> CGFloat in
+            weights[action].flatMap { $0.isFinite ? min(1, max(0, $0)) : nil } ?? 0
+        }
+        // A cross-fade between two lights shares one light's growth budget.
+        let fullGrowth = hoverGrowth(diameter: resting.height - 2 * padding, clearance: resting.minX - windowFrame.minX)
+        let scale = fullGrowth / max(1, amounts.reduce(0, +))
+
+        // Keep the right endpoint fixed through hover transitions, too. Only
+        // growth changes the row layout. Attraction is applied independently.
+        var unmagnetized: [WindowAction: CGRect] = [:]
+        var shift: CGFloat = 0
+        for i in actions.indices.reversed() {
+            let action = actions[i]
+            let frame = restingFrames[action]!
+            let increase = amounts[i] * scale
+            let diameter = max(frame.width, frame.height) + increase
+            shift -= increase
+            unmagnetized[action] = CGRect(x: frame.minX + shift, y: frame.minY - increase / 2,
+                                          width: diameter, height: diameter)
+            if i > 0 {
+                let spacing = frame.minX - restingFrames[actions[i - 1]]!.maxX
+                let compression = (amounts[i - 1] + amounts[i]) * scale / 2 * gapCompression
+                shift += min(max(0, spacing - minimumHoverGap), compression)
+            }
+        }
         // Radius depends on size, never the vertical pointer position. Keep a
         // generous clear rim instead of repeatedly resizing it while circling.
-        let radius = (unmagnetized.values.map(\.height).max() ?? resting.height) / 2 + padding - 2 * strength
+        let radius = resting.height / 2 + max(0, scale / 2 - hoverRimReduction) * (amounts.max() ?? 0)
         func capsule(for frames: [WindowAction: CGRect]) -> GlassCapsuleGeometry {
             let a = frames[first]!, b = frames[last]!
             return GlassCapsuleGeometry(start: CGPoint(x: a.midX, y: a.midY), end: CGPoint(x: b.midX, y: b.midY), radius: radius)
         }
-        let baseCapsule = capsule(for: unmagnetized).frame
-        let inset = windowFrame.insetBy(dx: windowInset, dy: windowInset)
+        let outlineAtRest = capsule(for: unmagnetized)
+        // Keep fractional positions exact at rest. Reapplying display
+        // constraints to a fitted row can introduce a tiny last-frame shift.
+        if amounts.allSatisfy({ $0 == 0 }), attractions.values.allSatisfy({ $0 == .zero }),
+           windowFrame.contains(outlineAtRest.frame) {
+            return Presentation(buttonFrames: unmagnetized, capsule: outlineAtRest)
+        }
+        let baseCapsule = outlineAtRest.frame
+        let inset = windowFrame.insetBy(dx: 0, dy: windowInset)
         let dx = baseCapsule.width <= inset.width
             ? min(max(baseCapsule.minX, inset.minX), inset.maxX - baseCapsule.width) - baseCapsule.minX : 0
         let dy = baseCapsule.height <= inset.height
@@ -218,6 +212,7 @@ struct GlassGroupLayout {
                 if baseCapsule.width <= inset.width { x = min(inset.maxX - radius, max(inset.minX + radius, x)) }
                 if baseCapsule.height <= inset.height { y = min(inset.maxY - radius, max(inset.minY + radius, y)) }
             }
+            if action == last { x = min(x, base.midX) }
             return (action, base.offsetBy(dx: x - base.midX, dy: y - base.midY))
         })
         let outline = capsule(for: frames)
@@ -244,6 +239,9 @@ struct GlassGroupLayout {
         var result: [WindowAction: CGRect] = [:]
         guard let target = magnifiedPresentation(restingFrames: expandedFrames, weights: magnification,
                 windowFrame: windowFrame, attractions: attractions) else { return nil }
+        if amount == 1, target.buttonFrames.keys.allSatisfy({ nativeFrames[$0].map(isUsable) == true }) {
+            return target
+        }
         for (action, expanded) in target.buttonFrames {
             guard let native = nativeFrames[action], isUsable(native), isUsable(expanded) else { continue }
             result[action] = CGRect(
@@ -264,7 +262,7 @@ struct GlassGroupLayout {
         let bounds = capsule.frame
         var offset = CGPoint.zero
 
-        // Keep the group inside a normal window without squashing its buttons.
+        // Keep the interpolated glass on the display.
         if bounds.width <= windowFrame.width {
             offset.x = min(max(bounds.minX, windowFrame.minX), windowFrame.maxX - bounds.width) - bounds.minX
         }
@@ -286,12 +284,13 @@ struct GlassGroupLayout {
     ) -> CGRect? {
         guard isUsable(windowFrame), let resting = capsuleFrame(buttonFrames: expandedFrames) else { return nil }
         let native = capsuleFrame(buttonFrames: nativeFrames) ?? resting
-        let maximum = magnifiedPresentation(
-            restingFrames: expandedFrames,
-            weights: Dictionary(uniqueKeysWithValues: expandedFrames.keys.map { ($0, CGFloat(1)) }),
-            windowFrame: windowFrame
-        )
-        return resting.union(native).union(maximum?.capsuleFrame ?? resting)
+        // The largest right rim occurs when another light grows. The farthest
+        // left reach occurs when the green light pushes both neighbors away.
+        let growth = hoverGrowth(diameter: resting.height - 2 * padding, clearance: resting.minX - windowFrame.minX)
+        let extraRadius = max(0, growth / 2 - hoverRimReduction)
+        let widestRim = resting.insetBy(dx: -extraRadius, dy: -extraRadius)
+        let leftTravel = growth + max(0, widestRim.maxX - windowFrame.maxX)
+        return widestRim.union(widestRim.offsetBy(dx: -leftTravel, dy: 0)).union(native)
             .insetBy(dx: -maximumAttraction * 3, dy: -maximumAttraction * 3)
     }
 

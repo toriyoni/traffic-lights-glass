@@ -10,19 +10,22 @@ private func precisionFrames(size: CGFloat = 23, origin: CGPoint = CGPoint(x: 12
 }
 
 @Test(arguments: [CGFloat(18), 23, 48])
-func displayClearanceIsReservedBeforeEitherOuterLightGrows(size: CGFloat) throws {
+func displayClearancePreservesTheRightLimitWhenEitherOuterLightGrows(size: CGFloat) throws {
     let screen = CGRect(x: 0, y: 0, width: 800, height: 600)
-    for origin in [CGPoint(x: 12, y: 12), CGPoint(x: 640, y: 12)] {
-        let resting = GlassGroupLayout.reservingHoverClearance(restingFrames: precisionFrames(size: size, origin: origin), displayFrame: screen)
+    for origin in [CGPoint(x: 12, y: 12), CGPoint(x: 720, y: 12)] {
+        let native = precisionFrames(size: 14, origin: origin)
+        let resting = GlassGroupLayout.expandedFrames(nativeFrames: native, controlSize: size, displayFrame: screen)
         for selected in [WindowAction.close, .zoom] {
             let p = try #require(GlassGroupLayout.magnifiedPresentation(restingFrames: resting, weights: [selected: 1], windowFrame: screen))
             for other in WindowAction.allCases where other != selected {
-                #expect(abs(p.buttonFrames[other]!.midX - resting[other]!.midX) < 0.000001)
+                #expect(p.buttonFrames[other]!.midX <= resting[other]!.midX + 0.000001)
+                #expect(p.buttonFrames[other]!.width == resting[other]!.width)
                 #expect(abs(p.buttonFrames[other]!.midY - resting[other]!.midY) < 0.000001)
             }
+            #expect(abs(p.buttonFrames[.zoom]!.maxX - native[.zoom]!.maxX) < 0.000001)
+            #expect(p.buttonFrames[selected]!.width > resting[selected]!.width)
             #expect(screen.contains(p.capsuleFrame))
         }
-        #expect(GlassGroupLayout.reservingHoverClearance(restingFrames: resting, displayFrame: screen) == resting)
     }
 }
 

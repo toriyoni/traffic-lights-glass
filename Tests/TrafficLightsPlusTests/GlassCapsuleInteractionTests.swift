@@ -9,19 +9,21 @@ private func restingLights(size: CGFloat = 23) -> [WindowAction: CGRect] {
     })
 }
 
-@Test func outerLightsGrowOutwardsAndLeaveTheirNeighborsStill() throws {
+@Test func outerLightsGrowLeftAndKeepEndcapsConcentric() throws {
     let resting = restingLights()
     let base = try #require(GlassGroupLayout.capsuleFrame(buttonFrames: resting))
     for selected in [WindowAction.close, .zoom] {
         let p = try #require(GlassGroupLayout.magnifiedPresentation(restingFrames: resting, weights: [selected: 1], windowFrame: interactionBounds))
         for action in WindowAction.allCases where action != selected {
-            #expect(p.buttonFrames[action] == resting[action])
+            #expect(p.buttonFrames[action]?.size == resting[action]?.size)
+            if selected == .close { #expect(p.buttonFrames[action] == resting[action]) }
         }
+        #expect(p.capsuleFrame.minX < base.minX)
+        #expect(p.buttonFrames[.zoom]!.maxX == resting[.zoom]!.maxX)
         if selected == .close {
-            #expect(p.capsuleFrame.minX < base.minX)
             #expect(p.buttonFrames[selected]!.maxX > resting[selected]!.maxX)
         } else {
-            #expect(p.capsuleFrame.maxX > base.maxX)
+            #expect(p.capsuleFrame.maxX <= base.maxX)
             #expect(p.buttonFrames[selected]!.minX < resting[selected]!.minX)
         }
         let endCenter = selected == .close ? p.capsule.start : p.capsule.end
@@ -31,18 +33,18 @@ private func restingLights(size: CGFloat = 23) -> [WindowAction: CGRect] {
     }
 }
 
-@Test func middleLightPushesUnscaledNeighborsApartSymmetrically() throws {
+@Test func middleLightOpensSpaceOnTheLeftAndKeepsTheGreenLightFixed() throws {
     let resting = restingLights()
     let base = try #require(GlassGroupLayout.capsuleFrame(buttonFrames: resting))
     let p = try #require(GlassGroupLayout.magnifiedPresentation(restingFrames: resting, weights: [.minimize: 1], windowFrame: interactionBounds))
     let red = try #require(p.buttonFrames[.close]), yellow = try #require(p.buttonFrames[.minimize]), green = try #require(p.buttonFrames[.zoom])
-    #expect(yellow.midX == resting[.minimize]?.midX)
+    #expect(yellow.midX < resting[.minimize]!.midX)
     #expect(red.size == resting[.close]?.size && green.size == resting[.zoom]?.size)
-    #expect(red.midX < resting[.close]!.midX && green.midX > resting[.zoom]!.midX)
-    #expect(abs(resting[.close]!.midX - red.midX - (green.midX - resting[.zoom]!.midX)) < 0.000001)
+    #expect(red.midX < resting[.close]!.midX && green == resting[.zoom])
+    #expect(abs((green.minX - yellow.maxX) - (yellow.minX - red.maxX)) < 0.000001)
     #expect(yellow.minX - red.maxX < GlassGroupLayout.gap)
     #expect(yellow.minX - red.maxX >= GlassGroupLayout.minimumHoverGap)
-    #expect(p.capsuleFrame.midX == base.midX)
+    #expect(p.capsuleFrame.midX < base.midX)
     #expect(p.capsuleFrame.minX < base.minX && p.capsuleFrame.maxX > base.maxX)
 }
 

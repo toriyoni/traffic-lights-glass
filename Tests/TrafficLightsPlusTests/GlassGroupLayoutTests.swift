@@ -8,10 +8,11 @@ private let glassNativeFrames: [WindowAction: CGRect] = [
     .zoom: CGRect(x: 52, y: 12, width: 14, height: 14)
 ]
 
-@Test func glassControlsHaveDistinctTargetsAndKeepCapsuleInsideWindow() throws {
+@Test func glassControlsExpandLeftAcrossTheWindowEdgeWithDistinctTargets() throws {
     let window = CGRect(x: 0, y: 0, width: 800, height: 600)
+    let display = window.insetBy(dx: -250, dy: -100)
     let frames = GlassGroupLayout.expandedFrames(
-        nativeFrames: glassNativeFrames, controlSize: 28, windowFrame: window
+        nativeFrames: glassNativeFrames, controlSize: 28, displayFrame: display
     )
     let close = try #require(frames[.close])
     let minimize = try #require(frames[.minimize])
@@ -22,9 +23,96 @@ private let glassNativeFrames: [WindowAction: CGRect] = [
     #expect(zoom.minX - minimize.maxX == GlassGroupLayout.gap)
     #expect(!close.intersects(minimize))
     #expect(!minimize.intersects(zoom))
-    #expect(capsule.minX >= window.minX + 4)
-    #expect(capsule.minY >= window.minY + 4)
-    #expect(window.contains(capsule))
+    #expect(capsule.minX < window.minX)
+    #expect(zoom.maxX == glassNativeFrames[.zoom]?.maxX)
+    #expect(zoom.midY == glassNativeFrames[.zoom]?.midY)
+    #expect(display.contains(capsule))
+}
+
+@Test(arguments: [CGFloat(18), 25, 28, 48])
+func toolbarStaysOutsideEveryFrameOfRevealAndHover(size: CGFloat) throws {
+    let display = CGRect(x: -1440, y: -200, width: 1440, height: 900)
+    for distance: CGFloat in [0, 12.5, 48, 120, 300] {
+        let native = glassNativeFrames.mapValues { $0.offsetBy(dx: display.minX + distance, dy: 70) }
+        let green = try #require(native[.zoom])
+        let adjacent = CGPoint(x: green.maxX + 0.5, y: green.midY)
+        let activation = try #require(GlassGroupLayout.activationRegion(nativeFrames: native))
+        #expect(!activation.contains(adjacent))
+        #expect(activation.contains(CGPoint(x: green.midX, y: green.midY)))
+        let expanded = GlassGroupLayout.expandedFrames(nativeFrames: native, controlSize: size, displayFrame: display)
+        let close = try #require(expanded[.close])
+        #expect(close.minX < native[.close]!.minX)
+        #expect(close.width >= green.width && close.width <= size)
+        if distance == 300 { #expect(close.width == size) }
+        let host = try #require(GlassGroupLayout.presentationEnvelope(
+            nativeFrames: native, expandedFrames: expanded, windowFrame: display
+        ))
+        for action in WindowAction.allCases {
+            for t: CGFloat in [0, 0.1, 0.5, 0.95, 1] {
+                let weights: [WindowAction: CGFloat] = action == .zoom ? [.zoom: t] : [action: t, .zoom: 1 - t]
+                for progress: CGFloat in [0, 0.1, 0.5, 0.95, 1] {
+                    let p = try #require(GlassGroupLayout.presentation(
+                        nativeFrames: native, expandedFrames: expanded, progress: progress, windowFrame: display,
+                        magnification: weights, attractions: [action: CGPoint(x: 2 * t, y: 0)]
+                    ))
+                    #expect(display.contains(p.capsuleFrame))
+                    #expect(host.contains(p.capsuleFrame))
+                    #expect(p.buttonFrames[.zoom]!.maxX <= green.maxX + 0.000001)
+                    #expect(GlassGroupLayout.hoveredAction(buttonFrames: p.buttonFrames, pointer: adjacent) == nil)
+                    #expect(GlassGroupLayout.hoveredAction(buttonFrames: p.buttonFrames,
+                        pointer: CGPoint(x: green.midX, y: green.midY)) == .zoom)
+                }
+            }
+        }
+    }
+}
+
+@Test func flushLeftStandardWindowStillMagnifiesTheHoveredLight() throws {
+    // A 32 pt AppKit title bar can put the first native control 8 pt
+    // from the edge, leaving exactly the width of the glass padding.
+    let display = CGRect(x: 0, y: 0, width: 1280, height: 800)
+    let native = Dictionary(uniqueKeysWithValues: WindowAction.allCases.enumerated().map {
+        ($0.element, CGRect(x: 8 + CGFloat($0.offset) * 23, y: 108, width: 16, height: 16))
+    })
+    let resting = GlassGroupLayout.expandedFrames(nativeFrames: native, controlSize: 25, displayFrame: display)
+    for action in WindowAction.allCases {
+        let p = try #require(GlassGroupLayout.magnifiedPresentation(
+            restingFrames: resting, weights: [action: 1], windowFrame: display
+        ))
+        let light = try #require(p.buttonFrames[action])
+        #expect(light.width > resting[action]!.width)
+        #expect(p.buttonFrames[.zoom]!.maxX <= native[.zoom]!.maxX + 0.000001)
+        #expect(p.capsuleFrame.minX >= -0.000001)
+        #expect(p.capsuleFrame.minX < native[.close]!.minX)
+    }
+}
+
+@MainActor
+@Test func fastExitPastGreenReleasesTheToolbarBeforeTheNextRender() throws {
+    let display = CGRect(x: 0, y: 0, width: 1000, height: 700)
+    let native = glassNativeFrames.mapValues { $0.offsetBy(dx: 400, dy: 300) }
+    let expanded = GlassGroupLayout.expandedFrames(nativeFrames: native, controlSize: 25, displayFrame: display)
+    let p = try #require(GlassGroupLayout.presentation(nativeFrames: native, expandedFrames: expanded,
+        progress: 1, windowFrame: display, magnification: [.zoom: 1]))
+    let panel = GlassGroupPanel()
+    defer { panel.orderOut(nil) }
+    panel.present(buttonFrames: p.buttonFrames, nativeButtonFrames: Array(native.values),
+                  capsuleFrame: p.capsuleFrame, progress: 1, capsulePath: p.capsule.path)
+    let green = try #require(p.buttonFrames[.zoom])
+    func move(to x: CGFloat) throws {
+        let point = CGPoint(x: x, y: green.midY)
+        let event = try #require(NSEvent.mouseEvent(with: .mouseMoved,
+            location: panel.convertPoint(fromScreen: point), modifierFlags: [], timestamp: 0,
+            windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+        panel.sendEvent(event)
+    }
+    panel.ignoresMouseEvents = false
+    try move(to: green.midX)
+    #expect(!panel.ignoresMouseEvents)
+    let nextButton = native[.zoom]!.maxX + 1
+    #expect(nextButton < p.capsuleFrame.maxX)
+    try move(to: nextButton)
+    #expect(panel.ignoresMouseEvents)
 }
 
 @Test func glassControlsClampAtTheRightEdgeAndSupportNegativeScreenCoordinates() throws {
@@ -34,7 +122,7 @@ private let glassNativeFrames: [WindowAction: CGRect] = [
         .minimize: CGRect(x: -540, y: -188, width: 14, height: 14),
         .zoom: CGRect(x: -520, y: -188, width: 14, height: 14)
     ]
-    let frames = GlassGroupLayout.expandedFrames(nativeFrames: native, controlSize: 48, windowFrame: window)
+    let frames = GlassGroupLayout.expandedFrames(nativeFrames: native, controlSize: 48, displayFrame: window)
     let capsule = try #require(GlassGroupLayout.capsuleFrame(buttonFrames: frames))
     #expect(capsule.maxX == window.maxX - 4)
     #expect(window.contains(capsule))
@@ -45,7 +133,7 @@ private let glassNativeFrames: [WindowAction: CGRect] = [
     let frames = GlassGroupLayout.expandedFrames(
         nativeFrames: native,
         controlSize: 28,
-        windowFrame: CGRect(x: 0, y: 0, width: 800, height: 600)
+        displayFrame: CGRect(x: -200, y: 0, width: 1000, height: 600)
     )
     let close = try #require(frames[.close])
     let zoom = try #require(frames[.zoom])
@@ -54,7 +142,7 @@ private let glassNativeFrames: [WindowAction: CGRect] = [
     #expect(GlassGroupLayout.capsuleFrame(buttonFrames: [:]) == nil)
 }
 
-@Test func glassLayoutNeverShrinksLargeNativeButtonsOrOverlapsInNarrowWindows() throws {
+@Test func glassLayoutNeverShrinksLargeNativeButtonsOrOverlapsAtDisplayEdges() throws {
     let native: [WindowAction: CGRect] = [
         .close: CGRect(x: 12, y: 12, width: 32, height: 32),
         .minimize: CGRect(x: 50, y: 12, width: 32, height: 32)
@@ -62,12 +150,16 @@ private let glassNativeFrames: [WindowAction: CGRect] = [
     let frames = GlassGroupLayout.expandedFrames(
         nativeFrames: native,
         controlSize: 18,
-        windowFrame: CGRect(x: 0, y: 0, width: 80, height: 80)
+        displayFrame: CGRect(x: -100, y: 0, width: 200, height: 80)
     )
     let close = try #require(frames[.close])
     let minimize = try #require(frames[.minimize])
     #expect(close.width == 32)
     #expect(minimize.minX - close.maxX == GlassGroupLayout.gap)
+    let tooNarrow = GlassGroupLayout.expandedFrames(
+        nativeFrames: native, controlSize: 18, displayFrame: CGRect(x: 0, y: 0, width: 80, height: 80)
+    )
+    #expect(tooNarrow.isEmpty)
 }
 
 @Test func glassGroupStartsNearNativeControlsAndRetainsTheWholeExpandedCapsule() {
@@ -271,7 +363,7 @@ func glassEaseOutGeometryBoundsSizesAndKeepsDistinctButtonsInsideWindow(size: CG
         let native = glassNativeFrames.mapValues {
             $0.offsetBy(dx: window.minX + (atRightEdge ? 720 : 0), dy: window.minY)
         }
-        let expanded = GlassGroupLayout.expandedFrames(nativeFrames: native, controlSize: size, windowFrame: window)
+        let expanded = GlassGroupLayout.expandedFrames(nativeFrames: native, controlSize: size, displayFrame: window)
         for progress: CGFloat in [-0.2, 0, 0.3, 0.8, 1, 1.16, 2] {
             let presentation = try #require(GlassGroupLayout.presentation(
                 nativeFrames: native, expandedFrames: expanded, progress: progress, windowFrame: window
@@ -299,7 +391,7 @@ func glassEaseOutCentersFollowMonotonicPathsOnBothWindowEdges(size: CGFloat) thr
         let native = glassNativeFrames.mapValues {
             $0.offsetBy(dx: window.minX + (atRightEdge ? 720 : 0), dy: window.minY)
         }
-        let expanded = GlassGroupLayout.expandedFrames(nativeFrames: native, controlSize: size, windowFrame: window)
+        let expanded = GlassGroupLayout.expandedFrames(nativeFrames: native, controlSize: size, displayFrame: window)
         let resting = try #require(GlassGroupLayout.capsuleFrame(buttonFrames: expanded))
         let host = try #require(GlassGroupLayout.presentationEnvelope(
             nativeFrames: native, expandedFrames: expanded, windowFrame: window
@@ -342,7 +434,7 @@ func glassEaseOutCentersFollowMonotonicPathsOnBothWindowEdges(size: CGFloat) thr
 func glassPanelDoesNotRoundItsCenterDuringEaseOut(size: CGFloat) throws {
     let window = CGRect(x: 600.25, y: 400.5, width: 800, height: 600)
     let native = glassNativeFrames.mapValues { $0.offsetBy(dx: window.minX, dy: window.minY) }
-    let expanded = GlassGroupLayout.expandedFrames(nativeFrames: native, controlSize: size, windowFrame: window)
+    let expanded = GlassGroupLayout.expandedFrames(nativeFrames: native, controlSize: size, displayFrame: window)
     let host = try #require(GlassGroupLayout.presentationEnvelope(
         nativeFrames: native, expandedFrames: expanded, windowFrame: window
     ))

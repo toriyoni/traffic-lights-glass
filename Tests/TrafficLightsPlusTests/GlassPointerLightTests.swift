@@ -170,7 +170,7 @@ import Testing
             ($0.element, CGRect(x: base.x + CGFloat($0.offset) * 20, y: base.y, width: 14, height: 14))
         })
         let window = CGRect(x: base.x - 16, y: base.y - 16, width: 600, height: 400)
-        let expanded = GlassGroupLayout.expandedFrames(nativeFrames: native, controlSize: cycle.isMultiple(of: 2) ? 23 : 48, windowFrame: window)
+        let expanded = GlassGroupLayout.expandedFrames(nativeFrames: native, controlSize: cycle.isMultiple(of: 2) ? 23 : 48, displayFrame: window)
         let host = try #require(GlassGroupLayout.presentationEnvelope(nativeFrames: native, expandedFrames: expanded, windowFrame: window))
         for progress: CGFloat in [0, 0.03, 0.2, 1] {
             let p = try #require(GlassGroupLayout.presentation(nativeFrames: native, expandedFrames: expanded, progress: progress, windowFrame: window))
@@ -200,7 +200,7 @@ import Testing
             ($0.element, CGRect(x: screen.visibleFrame.minX + 150 + CGFloat($0.offset) * 20,
                                 y: screen.visibleFrame.maxY - 30, width: 14, height: 14))
         })
-        let expanded = GlassGroupLayout.expandedFrames(nativeFrames: native, controlSize: 23, windowFrame: screen.frame)
+        let expanded = GlassGroupLayout.expandedFrames(nativeFrames: native, controlSize: 23, displayFrame: screen.frame)
         let p = try #require(GlassGroupLayout.presentation(nativeFrames: native, expandedFrames: expanded, progress: phase, windowFrame: screen.frame))
         let host = try #require(GlassGroupLayout.presentationEnvelope(nativeFrames: native, expandedFrames: expanded, windowFrame: screen.frame))
         let expectedHost = host.union(p.capsuleFrame).insetBy(dx: -GlassGroupLayout.materialBleed, dy: -GlassGroupLayout.materialBleed).integral

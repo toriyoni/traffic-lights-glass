@@ -106,13 +106,16 @@ private final class Showcase {
         for row in 0..<2 {
             let dark = row == 1
             let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)!
+            // Center the expanded row in the card by placing the native
+            // right edge where the enlarged green button will end.
             let center = CGPoint(x: frame.minX + CGFloat(row) * 412 + (scene == .menu ? 128 : 214),
                                  y: frame.minY + (scene == .menu ? 384 : 140))
+            let right = center.x + (3 * 36 + 2 * GlassGroupLayout.gap) / 2
             let small = Dictionary(uniqueKeysWithValues: WindowAction.allCases.enumerated().map {
-                ($0.element, CGRect(x: center.x - 27 + CGFloat($0.offset) * 20, y: center.y - 7, width: 14, height: 14))
+                ($0.element, CGRect(x: right - 54 + CGFloat($0.offset) * 20, y: center.y - 7, width: 14, height: 14))
             })
             native.append(small)
-            let expanded = GlassGroupLayout.expandedFrames(nativeFrames: small, controlSize: 36, windowFrame: frame)
+            let expanded = GlassGroupLayout.expandedFrames(nativeFrames: small, controlSize: 36, displayFrame: frame)
             resting.append(expanded); current.append(scene == .reveal ? small : expanded)
             envelopes.append(GlassGroupLayout.presentationEnvelope(nativeFrames: small, expandedFrames: expanded, windowFrame: frame)!)
             let group = groups[row]
@@ -142,7 +145,7 @@ private final class Showcase {
     // The path is input to the unmodified production state machines.
     // Interpolation only moves this demo pointer; it does not ease the controls.
     func pointer(at time: Double, row: Int) -> CGPoint {
-        let center = resting[row][.minimize]!
+        let center = resting[row][scene == .reveal ? .zoom : .minimize]!
         var points: [(Double, CGFloat, CGFloat)]
         switch scene {
         case .flow:
@@ -186,7 +189,7 @@ private final class Showcase {
             motion[row].advance(targetWeights: weights, elapsed: dt, reduceMotion: false, targetAttractions: offsets)
             if scene == .reveal {
                 let visible = reveal[row].desiredVisibility(pointer: pointer,
-                    nativeRegion: GlassGroupLayout.capsuleFrame(buttonFrames: native[row], padding: GlassGroupLayout.activationPadding),
+                    nativeRegion: GlassGroupLayout.activationRegion(nativeFrames: native[row]),
                     expandedRegion: GlassGroupLayout.capsuleFrame(buttonFrames: current[row], padding: GlassGroupLayout.retentionPadding), now: time)
                 reveal[row].advance(visible: visible, elapsed: dt, reduceMotion: false)
             } else {

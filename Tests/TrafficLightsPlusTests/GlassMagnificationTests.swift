@@ -2,7 +2,7 @@ import AppKit
 import Testing
 @testable import TrafficLightsPlus
 
-private let magnificationWindow = CGRect(x: 250.25, y: 180.5, width: 600, height: 400)
+private let magnificationWindow = CGRect(x: 50.25, y: 180.5, width: 800, height: 400)
 private let magnificationNative: [WindowAction: CGRect] = [
     .close: CGRect(x: 262.25, y: 192.5, width: 14, height: 14),
     .minimize: CGRect(x: 282.25, y: 192.5, width: 14, height: 14),
@@ -10,7 +10,7 @@ private let magnificationNative: [WindowAction: CGRect] = [
 ]
 
 @Test func onlyTheLightUnderThePointerHasAMagnificationTarget() throws {
-    let frames = GlassGroupLayout.expandedFrames(nativeFrames: magnificationNative, controlSize: 23, windowFrame: magnificationWindow)
+    let frames = GlassGroupLayout.expandedFrames(nativeFrames: magnificationNative, controlSize: 23, displayFrame: magnificationWindow)
     for action in WindowAction.allCases {
         let frame = try #require(frames[action])
         for dx: CGFloat in [-9, 0, 9] {
@@ -24,7 +24,7 @@ private let magnificationNative: [WindowAction: CGRect] = [
 }
 
 @Test func movingThroughGapsAlwaysSelectsOneNeighbor() throws {
-    let frames = GlassGroupLayout.expandedFrames(nativeFrames: magnificationNative, controlSize: 28, windowFrame: magnificationWindow)
+    let frames = GlassGroupLayout.expandedFrames(nativeFrames: magnificationNative, controlSize: 28, displayFrame: magnificationWindow)
     let close = try #require(frames[.close]), middle = try #require(frames[.minimize]), green = try #require(frames[.zoom])
     for x in [(close.maxX + middle.minX) / 2, (middle.maxX + green.minX) / 2] {
         let target = GlassGroupLayout.magnificationWeights(buttonFrames: frames, pointer: CGPoint(x: x, y: close.midY))
@@ -39,7 +39,7 @@ private let magnificationNative: [WindowAction: CGRect] = [
 func magnifiedButtonsKeepTheirGapsAndStayInsideAStationaryEnvelope(size: CGFloat) throws {
     for dx: CGFloat in [0, 500] {
         let native = magnificationNative.mapValues { $0.offsetBy(dx: dx, dy: 0) }
-        let resting = GlassGroupLayout.expandedFrames(nativeFrames: native, controlSize: size, windowFrame: magnificationWindow)
+        let resting = GlassGroupLayout.expandedFrames(nativeFrames: native, controlSize: size, displayFrame: magnificationWindow)
         let envelope = try #require(GlassGroupLayout.presentationEnvelope(nativeFrames: native, expandedFrames: resting, windowFrame: magnificationWindow))
         for a: CGFloat in [0, 0.5, 1] {
             for b: CGFloat in [0, 0.5, 1] {
@@ -63,18 +63,18 @@ func magnifiedButtonsKeepTheirGapsAndStayInsideAStationaryEnvelope(size: CGFloat
 
 @Test func magnificationHandlesMissingButtonsAndInvalidInput() throws {
     let native = magnificationNative.filter { $0.key != .minimize }
-    let resting = GlassGroupLayout.expandedFrames(nativeFrames: native, controlSize: 28, windowFrame: magnificationWindow)
+    let resting = GlassGroupLayout.expandedFrames(nativeFrames: native, controlSize: 28, displayFrame: magnificationWindow)
     let frames = GlassGroupLayout.magnifiedFrames(restingFrames: resting, weights: [.close: .nan, .zoom: 50], windowFrame: magnificationWindow)
     #expect(frames[.minimize] == nil)
     #expect(frames[.close]?.width == 28)
     #expect(abs(try #require(frames[.zoom]).width - 28 * GlassGroupLayout.maximumMagnification) < 0.000001)
     #expect(GlassGroupLayout.magnifiedFrames(restingFrames: [:], weights: [:], windowFrame: magnificationWindow).isEmpty)
-    let reserved = GlassGroupLayout.reservingHoverClearance(restingFrames: resting, displayFrame: magnificationWindow)
     for selected in [WindowAction.close, .zoom] {
         let other: WindowAction = selected == .close ? .zoom : .close
-        let pair = GlassGroupLayout.magnifiedFrames(restingFrames: reserved, weights: [selected: 1], windowFrame: magnificationWindow)
-        #expect(abs(try #require(pair[other]).midX - #require(reserved[other]).midX) < 0.000001)
-        #expect(pair[other]?.size == reserved[other]?.size)
+        let pair = GlassGroupLayout.magnifiedFrames(restingFrames: resting, weights: [selected: 1], windowFrame: magnificationWindow)
+        #expect(try #require(pair[.zoom]).maxX == #require(native[.zoom]).maxX)
+        #expect(try #require(pair[.close]).minX < #require(resting[.close]).minX)
+        #expect(pair[other]?.size == resting[other]?.size)
     }
 }
 
@@ -134,7 +134,7 @@ func magnifiedButtonsKeepTheirGapsAndStayInsideAStationaryEnvelope(size: CGFloat
 
 @MainActor
 @Test func magnifiedNativeGlassKeepsTheWindowStillAndHitTargetsAligned() throws {
-    let resting = GlassGroupLayout.expandedFrames(nativeFrames: magnificationNative, controlSize: 23, windowFrame: magnificationWindow)
+    let resting = GlassGroupLayout.expandedFrames(nativeFrames: magnificationNative, controlSize: 23, displayFrame: magnificationWindow)
     let host = try #require(GlassGroupLayout.presentationEnvelope(nativeFrames: magnificationNative, expandedFrames: resting, windowFrame: magnificationWindow))
     let panel = GlassGroupPanel()
     panel.ignoresMouseEvents = true

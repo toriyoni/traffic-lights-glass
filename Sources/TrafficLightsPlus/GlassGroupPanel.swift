@@ -61,6 +61,18 @@ final class GlassGroupPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
+    override func sendEvent(_ event: NSEvent) {
+        // The transparent canvas extends over the toolbar. Yield the next
+        // click immediately, even before the tracker's next animation frame.
+        if event.type == .mouseMoved, !ignoresMouseEvents {
+            let point = convertPoint(toScreen: event.locationInWindow)
+            if GlassGroupLayout.hoveredAction(buttonFrames: presentedButtonFrames, pointer: point) == nil {
+                ignoresMouseEvents = true
+            }
+        }
+        super.sendEvent(event)
+    }
+
     override func orderOut(_ sender: Any?) {
         // A window can disappear before the pointer's exit fade completes.
         pointerLightView.clear()
