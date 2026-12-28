@@ -8,6 +8,45 @@ private let glassNativeFrames: [WindowAction: CGRect] = [
     .zoom: CGRect(x: 52, y: 12, width: 14, height: 14)
 ]
 
+@Test func netEaseMusicUsesTheVisibleRowForActivationAndRendering() throws {
+    let window = CGRect(x: 328, y: 115, width: 1059, height: 933)
+    let offsets = Dictionary(uniqueKeysWithValues: WindowAction.allCases.enumerated().map { index, action in
+        let reported = CGRect(x: 338 + 20 * index, y: 94, width: 12, height: 14)
+        return (action, WindowOverlay.nativeButtonOffset(reported, in: window, bundleIdentifier: "com.netease.163music"))
+    })
+    // The same offsets are reused by the fast path when dragging between displays.
+    for origin in [window.origin, CGPoint(x: -850, y: -100)] {
+        let native = offsets.mapValues { $0.offsetBy(dx: origin.x, dy: origin.y) }
+        let region = try #require(GlassGroupLayout.activationRegion(nativeFrames: native))
+        let display = CGRect(x: origin.x - 250, y: origin.y - 100, width: 1512, height: 982)
+        let expanded = GlassGroupLayout.expandedFrames(nativeFrames: native, controlSize: 25, displayFrame: display)
+        let shown = try #require(GlassGroupLayout.presentation(nativeFrames: native, expandedFrames: expanded,
+            progress: 1, windowFrame: display, magnification: [.minimize: 1]))
+        for (index, action) in WindowAction.allCases.enumerated() {
+            let center = CGPoint(x: origin.x + 16 + 20 * CGFloat(index), y: origin.y + 16)
+            let frame = try #require(native[action])
+            #expect(frame.midX == center.x && frame.midY == center.y)
+            #expect(region.contains(center))
+            #expect(!region.contains(CGPoint(x: center.x, y: origin.y - 14)))
+            #expect(shown.capsule.path.contains(center))
+        }
+        #expect(shown.capsuleFrame.midY == origin.y + 16)
+        #expect(shown.buttonFrames[.minimize]?.width == 36.25)
+    }
+}
+
+@Test func netEaseMusicCorrectionLeavesValidFramesAndOtherAppsAlone() {
+    let window = CGRect(x: 328, y: 115, width: 1059, height: 933)
+    let valid = CGRect(x: 338, y: 133, width: 16, height: 16)
+    let outside = CGRect(x: 338, y: 94, width: 12, height: 14)
+    #expect(WindowOverlay.nativeButtonOffset(valid, in: window, bundleIdentifier: "com.netease.163music")
+        == CGRect(x: 10, y: 18, width: 16, height: 16))
+    for id in ["com.apple.finder", nil] {
+        #expect(WindowOverlay.nativeButtonOffset(outside, in: window, bundleIdentifier: id)
+            == CGRect(x: 10, y: -21, width: 12, height: 14))
+    }
+}
+
 @Test func glassControlsExpandLeftAcrossTheWindowEdgeWithDistinctTargets() throws {
     let window = CGRect(x: 0, y: 0, width: 800, height: 600)
     let display = window.insetBy(dx: -250, dy: -100)

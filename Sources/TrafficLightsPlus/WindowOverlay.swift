@@ -73,7 +73,6 @@ final class WindowOverlay {
     private let window: AXUIElement
     private let logger = Logger(subsystem: "app.trafficlightsplus.glass.local", category: "window-overlay")
     private var targetButtons: [WindowAction: AXUIElement] = [:]
-    private var nativeCenterOffsets: [WindowAction: CGPoint] = [:]
     private var nativeFrameOffsets: [WindowAction: CGRect] = [:]
     private var preferredControlSize: CGFloat = CGFloat(ControlLayout.defaultSize)
     private var glassPresentationBounds = CGRect.zero
@@ -184,6 +183,17 @@ final class WindowOverlay {
         presentationTimer = nil
     }
 
+    static func nativeButtonOffset(_ button: CGRect, in window: CGRect, bundleIdentifier: String?) -> CGRect {
+        var offset = button.offsetBy(dx: -window.minX, dy: -window.minY)
+        // NetEase Cloud Music 3.1.15 reports the standard buttons entirely
+        // above the main window (center y = -14 pt). Its visible row is
+        // centered 16 pt below the top. Honor valid frames on other windows.
+        if bundleIdentifier == "com.netease.163music", offset.maxY <= 0 {
+            offset.origin.y = 16 - offset.height / 2
+        }
+        return offset
+    }
+
     @discardableResult
     func update(preferences: Preferences, recalibrateNativeCenters: Bool = true) -> Bool {
         guard preferences.overlaysEnabled(bundleIdentifier: bundleIdentifier) else {
@@ -242,15 +252,8 @@ final class WindowOverlay {
             buttons[action] = button
             if let nativeFrame = axFrame(of: button),
                recalibrateNativeCenters || nativeFrameOffsets[action] == nil {
-                nativeFrameOffsets[action] = CGRect(
-                    x: nativeFrame.minX - frame.minX,
-                    y: nativeFrame.minY - frame.minY,
-                    width: nativeFrame.width,
-                    height: nativeFrame.height
-                )
-                nativeCenterOffsets[action] = CGPoint(
-                    x: nativeFrame.midX - frame.minX,
-                    y: nativeFrame.midY - frame.minY
+                nativeFrameOffsets[action] = Self.nativeButtonOffset(
+                    nativeFrame, in: frame, bundleIdentifier: bundleIdentifier
                 )
             }
         }
