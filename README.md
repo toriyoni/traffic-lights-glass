@@ -6,7 +6,7 @@
 [![Release](https://img.shields.io/github/v/release/toriyoni/traffic-lights-glass)](https://github.com/toriyoni/traffic-lights-glass/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-[下载最新版 / Download](https://github.com/toriyoni/traffic-lights-glass/releases/latest) · [发行说明](docs/releases/1.0.1.md) · [隐私说明](PRIVACY.md) · [构建与发行](BUILD-LIQUID-GLASS.md)
+[下载最新版 / Download](https://github.com/toriyoni/traffic-lights-glass/releases/latest) · [发行说明](docs/releases/1.0.2.md) · [隐私说明](PRIVACY.md) · [构建与发行](BUILD-LIQUID-GLASS.md)
 
 ## 指到哪里，哪里回应
 
@@ -18,7 +18,7 @@
 
 开启隐藏式红绿灯后，胶囊从窗口原本的小按钮位置展开，指针离开时轻轻收回。先快后慢的节奏让指针更容易跟上按钮的位置。
 
-[1.0.2 开发版](docs/releases/1.0.2.md)的红绿灯优先向左展开。贴近屏幕左边缘时，按钮仍按设定尺寸放大。指针越过绿灯中心、朝右侧工具栏按钮移动时，胶囊会让开，方便直接点击。
+从 [1.0.2](docs/releases/1.0.2.md) 起，红绿灯优先向左展开。贴近屏幕左边缘时，按钮仍按设定尺寸放大。指针越过绿灯中心、朝右侧工具栏按钮移动时，胶囊会让开，方便直接点击。
 
 ![指针靠近时从原位展开，离开时平滑收回；演示包含连续进入与离开](docs/showcase/v1.0.0/reveal.gif)
 
@@ -97,7 +97,7 @@ open "build/Traffic Lights Glass.app"
 
 Traffic Lights Glass enlarges macOS window controls inside a native Liquid Glass capsule. It provides independent button magnification, subtle pointer attraction, pointer lighting, an anchored window-layout menu, per-app overrides, and a switch to follow the system glass appearance.
 
-In the [1.0.2 development build](docs/releases/1.0.2.md), the lights expand to the left when possible and keep their full size at the display edge. Moving past the green button toward a neighboring toolbar control makes the capsule yield to the next click.
+Starting with [1.0.2](docs/releases/1.0.2.md), the lights expand to the left when possible and keep their full size at the display edge. Moving past the green button toward a neighboring toolbar control makes the capsule yield to the next click.
 
 The pointer lighting demo shows v1.0.1. The other demos show v1.0.0. The GIFs were recorded on macOS 27.2.1 with scripted pointer paths and 36 pt controls and play at their original speed at 50 fps.
 
