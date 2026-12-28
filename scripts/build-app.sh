@@ -3,25 +3,16 @@ set -euo pipefail
 
 ROOT="${0:A:h:h}"
 source "$ROOT/scripts/release-config.sh"
-TARGET_ARCH="${TARGET_ARCH:-$(uname -m)}"
 APP="${APP_OUTPUT:-$ROOT/build/$RELEASE_APP_NAME.app}"
 ICONSET="$ROOT/.build/AppIcon.iconset"
 ICON="$ROOT/Resources/AppIcon.icns"
 SIGNING_IDENTITY="${SIGNING_IDENTITY:--}"
 
-case "$TARGET_ARCH" in
-    arm64|x86_64) ;;
-    *)
-        echo "Unsupported TARGET_ARCH: $TARGET_ARCH (expected arm64 or x86_64)" >&2
-        exit 1
-        ;;
-esac
-
-TRIPLE="$TARGET_ARCH-apple-macosx13.0"
-SCRATCH="$ROOT/.build/$TARGET_ARCH"
+TRIPLE="$RELEASE_ARCH-apple-macosx13.0"
+SCRATCH="$ROOT/.build/$RELEASE_ARCH"
 AD_HOC_ENTITLEMENTS="$ROOT/Resources/TrafficLightsPlus.ad-hoc.entitlements"
 
-FEED_URL="$(release_feed_url "$TARGET_ARCH")"
+FEED_URL="$(release_feed_url)"
 
 cd "$ROOT"
 "$ROOT/scripts/check-glass-sdk.sh"
@@ -41,7 +32,7 @@ APP_BINARY="$BUILD_PRODUCTS/TrafficLightsPlus"
 RESOURCE_BUNDLE="$BUILD_PRODUCTS/TrafficLightsPlus_TrafficLightsPlus.bundle"
 SPARKLE_FRAMEWORK="$BUILD_PRODUCTS/Sparkle.framework"
 
-lipo "$APP_BINARY" -verify_arch "$TARGET_ARCH"
+[[ "$(lipo -archs "$APP_BINARY")" == "$RELEASE_ARCH" ]]
 if [[ ! -d "$RESOURCE_BUNDLE" ]]; then
     echo "Missing localization resource bundle: $RESOURCE_BUNDLE" >&2
     exit 1
@@ -72,10 +63,10 @@ while IFS= read -r -d $'\0' executable; do
     architectures=$(lipo -archs "$executable" 2>/dev/null || true)
     [[ -z "$architectures" ]] && continue
     if [[ "$architectures" == *" "* ]]; then
-        lipo "$executable" -thin "$TARGET_ARCH" -output "$executable.thin"
+        lipo "$executable" -thin "$RELEASE_ARCH" -output "$executable.thin"
         mv "$executable.thin" "$executable"
     fi
-    lipo "$executable" -verify_arch "$TARGET_ARCH"
+    [[ "$(lipo -archs "$executable")" == "$RELEASE_ARCH" ]]
 done < <(find "$APP/Contents/Frameworks/Sparkle.framework" -type f -print0)
 
 if ! otool -l "$APP/Contents/MacOS/TrafficLightsPlus" | grep -q '@executable_path/../Frameworks'; then
@@ -99,8 +90,8 @@ fi
 
 otool -L "$APP/Contents/MacOS/TrafficLightsPlus" | grep -q '@rpath/Sparkle.framework/Versions/B/Sparkle'
 otool -l "$APP/Contents/MacOS/TrafficLightsPlus" | grep -q '@executable_path/../Frameworks'
-lipo "$APP/Contents/MacOS/TrafficLightsPlus" -verify_arch "$TARGET_ARCH"
-lipo "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle" -verify_arch "$TARGET_ARCH"
+[[ "$(lipo -archs "$APP/Contents/MacOS/TrafficLightsPlus")" == "$RELEASE_ARCH" ]]
+[[ "$(lipo -archs "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle")" == "$RELEASE_ARCH" ]]
 [[ "$(plutil -extract SUFeedURL raw "$APP/Contents/Info.plist")" == "$FEED_URL" ]]
 codesign --verify --deep --strict "$APP"
 

@@ -18,7 +18,7 @@
 
 开启隐藏式红绿灯后，胶囊从窗口原本的小按钮位置展开，指针离开时轻轻收回。先快后慢的节奏让指针更容易跟上按钮的位置。
 
-从 1.0.2 起，红绿灯优先向左展开。贴近屏幕左边缘时，按钮仍按设定尺寸放大。指针越过绿灯中心、朝右侧工具栏按钮移动时，胶囊会让开，方便直接点击。
+[1.0.2 开发版](docs/releases/1.0.2.md)的红绿灯优先向左展开。贴近屏幕左边缘时，按钮仍按设定尺寸放大。指针越过绿灯中心、朝右侧工具栏按钮移动时，胶囊会让开，方便直接点击。
 
 ![指针靠近时从原位展开，离开时平滑收回；演示包含连续进入与离开](docs/showcase/v1.0.0/reveal.gif)
 
@@ -56,12 +56,9 @@ GIF 展示移动轨迹，无法保留 HDR 峰值亮度。可以[对比两个版�
 
 ## 下载与安装
 
-在 [Releases](https://github.com/toriyoni/traffic-lights-glass/releases/latest) 选择适合芯片的安装包：
+**从 1.0.2 起，仅支持搭载 Apple M 系列芯片的 Mac。** 在 [Releases](https://github.com/toriyoni/traffic-lights-glass/releases/latest) 下载文件名以 `-arm64.dmg` 或 `-arm64.zip` 结尾的安装包。
 
-| Mac | 文件名后缀 |
-| --- | --- |
-| Apple Silicon / M 系列 | `-arm64.dmg` 或 `-arm64.zip` |
-| Intel | `-x86_64.dmg` 或 `-x86_64.zip` |
+Intel Mac 的最后一个版本是 [1.0.1](https://github.com/toriyoni/traffic-lights-glass/releases/tag/v1.0.1)。旧版安装包保留在该版本的归档中，后续不再提供 Intel 更新。
 
 1. 打开 DMG，将 **Traffic Lights Glass.app** 拖入“应用程序”；ZIP 用户解压后把应用移入“应用程序”。
 2. 启动应用，在“系统设置 → 隐私与安全性 → 辅助功能”中授予权限。
@@ -73,11 +70,11 @@ GIF 展示移动轨迹，无法保留 HDR 峰值亮度。可以[对比两个版�
 
 设置中的“检查更新…”和菜单栏中的同名入口均可用。默认定期检查更新，后台下载默认关闭，可在设置中开启。
 
-更新清单和安装包全部托管在本仓库 Release，按芯片类型分别提供。更新不会连接原版 Traffic Lights+ 的更新源。私钥保存在维护者的本机钥匙串，更新清单和归档均须通过内置公钥验证。
+Apple 芯片版继续使用本仓库 GitHub Releases 中的 `appcast-arm64.xml` 更新清单。更新不会连接原版 Traffic Lights+ 的更新源。私钥保存在维护者的本机钥匙串，更新清单和归档均须通过内置公钥验证。
 
 ## 系统要求与已知限制
 
-- macOS 13+；**原生 Liquid Glass 需要 macOS 26+**，较早版本使用后备材质。
+- 1.0.2 及后续版本需要 Apple M 系列芯片和 macOS 13 或更新版本。**原生 Liquid Glass 需要 macOS 26+**，较早版本使用后备材质。
 - 需要标准 macOS 辅助功能窗口按钮。部分自绘标题栏、远程软件窗口可能不兼容，可用应用名单单独关闭。
 - 全屏窗口中的覆盖层仍在开发中；菜单的进入全屏命令可用。
 - 原生高光与系统玻璃透明度覆盖有少量非公开兼容处理，已隔离在相关代码中，后续 macOS 更新需复测。
@@ -85,7 +82,7 @@ GIF 展示移动轨迹，无法保留 HDR 峰值亮度。可以[对比两个版�
 
 ## 构建
 
-使用匹配的 Xcode 26 / macOS 26 SDK 或更新版本：
+在 Apple M 系列 Mac 上使用匹配的 Xcode 26 和 macOS 26 SDK 或更新版本。
 
 ```sh
 git clone https://github.com/toriyoni/traffic-lights-glass.git
@@ -94,19 +91,21 @@ bash Build-Liquid-Glass.command
 open "build/Traffic Lights Glass.app"
 ```
 
-构建脚本验证原生玻璃 SDK、运行测试、构建并签名应用。发布包生成、独立签名、双架构验证及 Release 草稿流程见 [构建与发行](BUILD-LIQUID-GLASS.md)。
+构建脚本验证原生玻璃 SDK、运行测试、构建并签名 arm64 应用。发布包生成、独立签名、安装包验证及 Release 草稿流程见 [构建与发行](BUILD-LIQUID-GLASS.md)。
 
 ## English
 
 Traffic Lights Glass enlarges macOS window controls inside a native Liquid Glass capsule. It provides independent button magnification, subtle pointer attraction, pointer lighting, an anchored window-layout menu, per-app overrides, and a switch to follow the system glass appearance.
 
-Starting with 1.0.2, the lights expand to the left when possible and keep their full size at the display edge. Moving past the green button toward a neighboring toolbar control makes the capsule yield to the next click.
+In the [1.0.2 development build](docs/releases/1.0.2.md), the lights expand to the left when possible and keep their full size at the display edge. Moving past the green button toward a neighboring toolbar control makes the capsule yield to the next click.
 
 The pointer lighting demo shows v1.0.1. The other demos show v1.0.0. The GIFs were recorded on macOS 27.2.1 with scripted pointer paths and 36 pt controls and play at their original speed at 50 fps.
 
 Starting in 1.0.1, **Settings → Liquid Glass → HDR Pointer Highlights** adds brighter reflections on supported displays running macOS 26 or later. The intensity depends on available display headroom. [Download the 10-bit HEIC comparison](docs/showcase/v1.0.1/comparison.heic?raw=true) to see the highlights in HDR.
 
-Download **arm64** for Apple Silicon or **x86_64** for Intel from [Releases](https://github.com/toriyoni/traffic-lights-glass/releases/latest). Move the app into Applications and grant Accessibility access. macOS 13+ is required; native Liquid Glass requires macOS 26+.
+**Version 1.0.2 and later require an Apple silicon Mac (M series) running macOS 13 or later.** Download the **arm64** DMG or ZIP from [Releases](https://github.com/toriyoni/traffic-lights-glass/releases/latest), move the app into Applications and grant Accessibility access. Native Liquid Glass requires macOS 26 or later.
+
+[Version 1.0.1](https://github.com/toriyoni/traffic-lights-glass/releases/tag/v1.0.1) remains available as the final release for Intel Macs. Intel builds will receive no further updates.
 
 The current release is ad-hoc signed and **not Apple-notarized**. Refer to [Apple's official first-launch guidance](https://support.apple.com/102445) if needed. Updates use this repository's GitHub Release assets and require independently signed feeds and archives. Automatic checks are enabled by default and automatic downloads are optional.
 

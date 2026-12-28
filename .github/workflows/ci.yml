@@ -7,31 +7,23 @@ permissions:
   contents: read
 jobs:
   test:
-    name: Test and build (${{ matrix.arch }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: arm64
-            runner: macos-26
-          - arch: x86_64
-            runner: macos-26-intel
-    runs-on: ${{ matrix.runner }}
+    name: Test and build (arm64)
+    runs-on: macos-26
+    env:
+      TARGET_ARCH: arm64
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Verify native glass SDK
-        run: scripts/check-glass-sdk.sh
+        run: |
+          test "$(uname -m)" = "$TARGET_ARCH"
+          scripts/check-glass-sdk.sh
       - name: Test
         run: swift test -Xswiftc -warnings-as-errors
       - name: Build release app
-        env:
-          TARGET_ARCH: ${{ matrix.arch }}
         run: scripts/build-app.sh
       - name: Verify packaged application
-        env:
-          TARGET_ARCH: ${{ matrix.arch }}
         run: |
           version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
           build=$(plutil -extract CFBundleVersion raw Info.plist)

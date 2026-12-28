@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Traffic Lights Glass 不收集、上传、出售或共享个人数据。应用不包含分析统计、广告、账号系统或第三方遥测 SDK。启用软件更新时，Sparkle 会通过 HTTPS 读取与当前芯片架构对应的 appcast，并从 GitHub Release 下载用户选择安装的更新包。
+Traffic Lights Glass 不收集、上传、出售或共享个人数据。应用不包含分析统计、广告、账号系统或第三方遥测 SDK。启用软件更新时，Sparkle 会通过 HTTPS 读取更新清单，并从 GitHub Releases 下载用户选择安装的更新包。
 
 ## 读取的数据
 
@@ -20,8 +20,7 @@ Traffic Lights Glass 不收集、上传、出售或共享个人数据。应用�
 
 ## 软件更新网络访问
 
-- arm64 构建读取 `https://github.com/toriyoni/traffic-lights-glass/releases/latest/download/appcast-arm64.xml`。
-- x86_64 构建读取 `https://github.com/toriyoni/traffic-lights-glass/releases/latest/download/appcast-x86_64.xml`。
+- 从 1.0.2 起，仅提供 Apple 芯片版，沿用 `https://github.com/toriyoni/traffic-lights-glass/releases/latest/download/appcast-arm64.xml`。
 - 更新归档从本项目的 GitHub Releases 下载，并使用内置 EdDSA 公钥验证；更新清单本身也必须通过签名验证。
 - 默认开启定期检查，后台下载默认关闭；不发送 Sparkle 系统配置统计。
 
@@ -44,4 +43,4 @@ macOS 辅助功能权限仅用于：
 
 ## Network and data collection
 
-Traffic Lights Glass does not collect or transmit personal data and contains no analytics, advertising, account system, or telemetry SDK. When software updates are enabled, Sparkle fetches the architecture-specific appcast over HTTPS and downloads update archives from this project's GitHub Releases. These requests expose ordinary network metadata to GitHub and its CDN infrastructure, but do not include window, pointer, or application-usage data.
+Traffic Lights Glass does not collect or transmit personal data and contains no analytics, advertising, account system, or telemetry SDK. When software updates are enabled, Sparkle fetches the Apple silicon update feed (`appcast-arm64.xml`) over HTTPS and downloads update archives from this project's GitHub Releases. These requests expose ordinary network metadata to GitHub and its CDN infrastructure, but do not include window, pointer, or application-usage data.

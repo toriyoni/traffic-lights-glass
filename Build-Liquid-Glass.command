@@ -1,8 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-if [[ "$(uname -s)" != "Darwin" ]]; then
-    echo "请在 Mac 上运行。需要 Xcode 26 / macOS 26 SDK 或更新版本。" >&2
+source "$ROOT/scripts/release-config.sh"
+if [[ "$(uname -s)" != "Darwin" || "$(uname -m)" != "arm64" ]]; then
+    echo "请在 Apple 芯片 Mac 上使用原生 arm64 终端运行。需要 Xcode 26 / macOS 26 SDK 或更新版本。" >&2
     exit 1
 fi
 export SDKROOT="${SDKROOT:-$(xcrun --sdk macosx --show-sdk-path)}"

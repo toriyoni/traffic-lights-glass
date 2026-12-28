@@ -21,7 +21,7 @@ body:
     id: version
     attributes:
       label: Traffic Lights Glass version and chip
-      placeholder: 1.0.0, Apple Silicon / Intel
+      placeholder: 1.0.2, Apple M4
     validations:
       required: true
   - type: textarea

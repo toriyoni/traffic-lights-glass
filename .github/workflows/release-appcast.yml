@@ -32,9 +32,7 @@ jobs:
           mkdir assets
           gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir assets
           (cd assets; shasum -a 256 -c SHA256SUMS.txt)
-          for arch in arm64 x86_64; do
-            name="Traffic-Lights-Glass-$version-$arch"
-            scripts/validate-appcast.sh "assets/appcast-$arch.xml" "assets/$name.zip" "$arch" "$version" "$build" \
-              "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/$name.zip"
-            scripts/validate-release-asset.sh "assets/$name.zip" "$arch" "$version" "$build"
-          done
+          name="Traffic-Lights-Glass-$version-arm64"
+          scripts/validate-appcast.sh assets/appcast-arm64.xml "assets/$name.zip" arm64 "$version" "$build" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/$name.zip"
+          scripts/validate-release-asset.sh "assets/$name.zip" arm64 "$version" "$build"

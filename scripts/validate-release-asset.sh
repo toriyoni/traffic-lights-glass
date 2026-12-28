@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# -ne 4 ]]; then
-    echo "Usage: $0 <zip> <arm64|x86_64> <version> <build>" >&2
+    echo "Usage: $0 <zip> <arm64> <version> <build>" >&2
     exit 64
 fi
 
@@ -10,13 +10,13 @@ ZIP="$1"
 ARCH="$2"
 EXPECTED_VERSION="$3"
 EXPECTED_BUILD="$4"
-TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
 
 ROOT="${0:A:h:h}"
 source "$ROOT/scripts/release-config.sh"
-case "$ARCH" in arm64|x86_64) ;; *) exit 64 ;; esac
-EXPECTED_FEED="$(release_feed_url "$ARCH")"
+require_release_arch "$ARCH"
+EXPECTED_FEED="$(release_feed_url)"
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
 
 ditto -x -k "$ZIP" "$TMP"
 APP="$TMP/$RELEASE_APP_NAME.app"
@@ -39,8 +39,15 @@ FRAMEWORK="$APP/Contents/Frameworks/Sparkle.framework"
 [[ "$(plutil -extract SUVerifyUpdateBeforeExtraction raw "$INFO")" == "true" ]]
 [[ -d "$FRAMEWORK" ]]
 
-lipo "$BINARY" -verify_arch "$ARCH"
-lipo "$FRAMEWORK/Versions/B/Sparkle" -verify_arch "$ARCH"
+[[ "$(lipo -archs "$BINARY")" == "$RELEASE_ARCH" ]]
+[[ "$(lipo -archs "$FRAMEWORK/Versions/B/Sparkle")" == "$RELEASE_ARCH" ]]
+while IFS= read -r -d $'\0' executable; do
+    architectures=$(lipo -archs "$executable" 2>/dev/null || true)
+    [[ -z "$architectures" || "$architectures" == "$RELEASE_ARCH" ]] || {
+        echo "Unexpected architecture in $executable: $architectures" >&2
+        exit 1
+    }
+done < <(find "$FRAMEWORK" -type f -print0)
 otool -L "$BINARY" | grep -q '@rpath/Sparkle.framework/Versions/B/Sparkle'
 otool -l "$BINARY" | grep -q '@executable_path/../Frameworks'
 codesign --verify --deep --strict "$APP"
